@@ -19,6 +19,7 @@ export class CreateNewsDto {
   @ApiProperty({ description: 'Contenido de la noticia', example: 'A partir del lunes...' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(3000)
   body: string;
 
   @ApiPropertyOptional({
