@@ -1,6 +1,6 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
 import { mkdir, readFile, writeFile } from 'fs/promises';
-import { join, resolve, sep } from 'path';
+import { isAbsolute, join, resolve, sep } from 'path';
 
 import { decryptBuffer, encryptBuffer } from '../../common/crypto/field-crypto';
 
@@ -9,10 +9,23 @@ import { decryptBuffer, encryptBuffer } from '../../common/crypto/field-crypto';
  * estáticamente). En BD se guarda la ruta relativa "legal/<uuid>.bin".
  */
 
-export const secureStorageRoot = (): string =>
-  resolve(
-    process.env.SECURE_STORAGE_DIR || join(process.cwd(), 'secure-storage'),
-  );
+/**
+ * Raíz del almacenamiento seguro. Es la MISMA que usa el core de onboarding
+ * (ONBOARDING_STORAGE_DIR) para que archivos y PDFs firmados vivan juntos y no
+ * dependan del directorio desde el que arranca el proceso. SECURE_STORAGE_DIR
+ * sigue disponible como override explícito.
+ */
+export const secureStorageRoot = (): string => {
+  const configured = (
+    process.env.SECURE_STORAGE_DIR ||
+    process.env.ONBOARDING_STORAGE_DIR ||
+    ''
+  ).trim();
+  if (!configured) return resolve(join(process.cwd(), 'secure-storage'));
+  return isAbsolute(configured)
+    ? resolve(configured)
+    : resolve(join(process.cwd(), configured));
+};
 
 const LEGAL_SUBDIR = 'legal';
 

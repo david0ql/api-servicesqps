@@ -27,7 +27,7 @@ import { OnboardingService } from './onboarding.service';
 import { ApplicationAction, nextStatus } from './status-machine';
 import { SecureFileStorageService } from './storage/secure-file-storage.service';
 import { generateTempPassword } from './temp-password.util';
-import { formatTaxId, sanitizeText } from './validators/us-validators';
+import { ageOn, formatTaxId, isIsoDate, sanitizeText } from './validators/us-validators';
 import { AdminListApplicationsDto } from './dto/admin.dto';
 
 /** Pasos sobre los que el revisor puede pedir correcciones. */
@@ -106,9 +106,25 @@ export class OnboardingAdminService {
     return new PageDto(data, new PageMetaDto({ pageOptionsDto: query, totalCount }));
   }
 
+  /**
+   * Chequeos derivados de datos cifrados que el revisor necesita sin revelarlos
+   * (no se expone la fecha de nacimiento, solo la edad y si es mayor de edad).
+   */
+  private async identityChecks(app: CleanerApplicationsEntity): Promise<{ age: number | null; isAdult: boolean | null }> {
+    if (app.status === 'purged') return { age: null, isAdult: null };
+    try {
+      const { dateOfBirth } = await this.onboarding.getSensitive(app.id);
+      if (!dateOfBirth || !isIsoDate(dateOfBirth)) return { age: null, isAdult: null };
+      const age = ageOn(dateOfBirth);
+      return { age, isAdult: age >= 18 };
+    } catch {
+      return { age: null, isAdult: null };
+    }
+  }
+
   async detail(id: string, viewer: UsersEntity) {
     const app = await this.load(id);
-    const view = await this.onboarding.buildView(app);
+    const [view, identityChecks] = await Promise.all([this.onboarding.buildView(app), this.identityChecks(app)]);
     const restricted = String(viewer?.roleId) !== ROLE_SUPER_ADMIN;
     return {
       ...view,
@@ -138,6 +154,7 @@ export class OnboardingAdminService {
       lastActivityAt: app.lastActivityAt,
       startIp: app.startIp,
       submitIp: app.submitIp,
+      identityChecks,
     };
   }
 

@@ -66,7 +66,18 @@ export class SqlLegalSignatureLookup implements LegalSignatureLookup {
   }
 
   async hasW9(applicationId: string): Promise<boolean> {
-    return !!(await this.latest(applicationId, LEGAL_W9_CODES));
+    const row = await this.latest(applicationId, LEGAL_W9_CODES);
+    if (!row) return false;
+    // Si los datos del W-9 cambiaron después de firmar, la firma ya no cubre lo enviado.
+    try {
+      const [app] = await this.dataSource.query('SELECT steps FROM cleaner_applications WHERE id = ?', [applicationId]);
+      const steps = typeof app?.steps === 'string' ? JSON.parse(app.steps) : app?.steps;
+      const changedAt = steps?.w9?.dataChangedAt ? new Date(steps.w9.dataChangedAt).getTime() : 0;
+      const signedAt = new Date(row.signed_at ?? row.signedAt ?? row.created_at).getTime();
+      return !changedAt || signedAt >= changedAt;
+    } catch {
+      return true;
+    }
   }
 
   async getConsentInfo(applicationId: string) {

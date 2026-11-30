@@ -360,10 +360,18 @@ export class OnboardingService {
       }
 
       const nowIso = new Date().toISOString();
+      // W-9: si cambian sus datos (o el TIN) después de firmar, la firma deja de valer
+      // (legal-lookup compara signed_at con dataChangedAt) y hay que volver a firmar.
+      const w9Fingerprint = (d: unknown, sens: any) => JSON.stringify([d, sens?.w9Tin ?? null, sens?.w9TinType ?? null]);
+      const dataChangedAt = step === 'w9'
+        && w9Fingerprint(current.data ?? {}, sensitive) !== w9Fingerprint(patched.data, patched.sensitive)
+        ? nowIso
+        : (current as any).dataChangedAt;
       steps[step] = {
         complete,
         data: patched.data,
         updatedAt: nowIso,
+        ...(dataChangedAt ? { dataChangedAt } : {}),
         ...(complete ? { completedAt: current.completedAt && current.complete ? current.completedAt : nowIso } : {}),
       };
       const update: Partial<CleanerApplicationsEntity> = {
