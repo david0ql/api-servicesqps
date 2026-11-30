@@ -18,10 +18,20 @@ const STEP_NAMES: Record<string, { es: string; en: string }> = {
 
 const withLink = (text: string, link?: string | null) => (link ? `${text} ${link}` : text);
 
+/** Última línea con formato estándar (dominio + código): iPhone y Android
+ *  ofrecen el código en el teclado y Chrome lo llena solo (Web OTP API). */
+const otpDomain = () => {
+  try {
+    return new URL(process.env.ONBOARDING_PUBLIC_WEB_URL || 'https://web.servicesqps.com').host;
+  } catch {
+    return 'web.servicesqps.com';
+  }
+};
+
 export const msgOtp = (l: Lang, code: string) =>
-  l === 'es'
-    ? `QPS: tu código de verificación es ${code}. Vence en 10 minutos. No lo compartas con nadie.`
-    : `QPS: your verification code is ${code}. It expires in 10 minutes. Do not share it with anyone.`;
+  (l === 'es'
+    ? `QPS: tu código es ${code}. Vence en 10 minutos. No lo compartas con nadie.`
+    : `QPS: your code is ${code}. It expires in 10 minutes. Do not share it.`) + `\n\n@${otpDomain()} #${code}`;
 
 export const msgSubmitted = (l: Lang, link?: string | null) =>
   withLink(
