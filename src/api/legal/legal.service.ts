@@ -81,6 +81,9 @@ export interface SignatureView {
   userAgent?: string | null;
 }
 
+/** Idioma en el que se firman los documentos legales. */
+export const SIGNING_LANGUAGE = 'en';
+
 @Injectable()
 export class LegalService implements PendingLegalProvider {
   private readonly logger = new Logger(LegalService.name);
@@ -244,6 +247,14 @@ export class LegalService implements PendingLegalProvider {
         message: `Expected document ${expectedCode}.`,
       });
     }
+    // Se puede LEER en inglés o español, pero se FIRMA siempre la versión en inglés
+    // (la oficial; prevalece según la cláusula 16).
+    if (doc.language !== SIGNING_LANGUAGE) {
+      throw new BadRequestException({
+        code: 'SIGN_IN_ENGLISH',
+        message: 'The document must be signed in its English version.',
+      });
+    }
     if (!doc.isActive) {
       throw new ConflictException({
         code: 'STALE_DOCUMENT_VERSION',
@@ -263,7 +274,10 @@ export class LegalService implements PendingLegalProvider {
     email?: string | null;
   }): Promise<LegalSignaturesEntity> {
     const { doc, body, meta } = params;
-    const consents = validateConsents(body?.consents);
+    const consents = {
+      ...(validateConsents(body?.consents) as Record<string, unknown>),
+      readingLanguage: (body as any)?.readingLanguage === 'es' ? 'es' : 'en',
+    };
     const fullName = validateFullName(body?.fullName);
     const signature: ValidatedSignature = await validateSignatureInput(
       body?.signature,
@@ -339,6 +353,7 @@ export class LegalService implements PendingLegalProvider {
         applicationId: row.applicationId,
         userId: row.userId,
         email,
+        readingLanguage: (row.consents as any)?.readingLanguage ?? null,
       },
     });
     row.pdfPath = await writeEncryptedLegalBlob(pdf);
@@ -673,7 +688,20 @@ export class LegalService implements PendingLegalProvider {
         language: input.language,
       },
     });
-    if (exists) return 'exists';
+    if (exists) {
+      // Corrección de texto de la misma versión (p. ej. quitar los renglones en
+      // blanco de firma): solo si nadie la ha firmado todavía.
+      const sha = sha256Hex(input.html);
+      if (exists.sha256 !== sha) {
+        const signed = await this.signaturesRepo.count({ where: { legalDocumentId: exists.id } as any });
+        if (signed === 0) {
+          await this.documentsRepo.update(exists.id, { html: input.html, title: input.title, sha256: sha });
+          return 'exists';
+        }
+        this.logger.warn(`${input.code} v${input.version} ${input.language} ya tiene firmas: no se modifica su texto (crear una versión nueva).`);
+      }
+      return 'exists';
+    }
     const anyActive = await this.documentsRepo.count({
       where: { code: input.code, language: input.language, isActive: true },
     });
