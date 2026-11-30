@@ -23,6 +23,7 @@ import { ServiceChatModule } from './api/service-chat/service-chat.module';
 import { CommunityBlackoutsModule } from './api/community-blackouts/community-blackouts.module';
 import { NewsModule } from './api/news/news.module';
 import { ApprovalsModule } from './api/approvals/approvals.module';
+import { OnboardingModule } from './api/onboarding/onboarding.module';
 
 import envVars from './config/env';
 
@@ -66,6 +67,7 @@ import envVars from './config/env';
     CommunityBlackoutsModule,
     NewsModule,
     ApprovalsModule,
+    OnboardingModule,
   ],
   controllers: [],
   providers: [],

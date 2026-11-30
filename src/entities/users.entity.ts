@@ -76,6 +76,15 @@ export class UsersEntity {
   @Column("timestamp", { name: "password_changed_at", nullable: true })
   passwordChangedAt: Date | null;
 
+  /** Onboarding (auto-registro): null = usuario antiguo sin flujo;
+   *  'training_pending' = aprobado, debe ver los videos; 'active' = liberado. */
+  @Column("varchar", { name: "onboarding_status", length: 20, nullable: true })
+  onboardingStatus: string | null;
+
+  /** Foto de perfil del onboarding: ruta RELATIVA dentro de secure-storage (cifrada). */
+  @Column("varchar", { name: "profile_photo_path", length: 255, nullable: true, select: false })
+  profilePhotoPath: string | null;
+
   // Zona de trabajo de la cleaner (rol 4). Se combinan: comunidades y/o
   // companias concretas, y/o poligonos libres (GeoJSON FeatureCollection,
   // coordenadas [lng, lat]). Ver api/users/cleaner-zone.util.ts.
