@@ -73,4 +73,14 @@ describe('validación por paso', () => {
     expect(validateStepComplete('w9', w9.data, {}, ctx)).toEqual({ tin: 'required' });
     expect(validateStepComplete('w9', w9.data, { taxId: '212456789' }, ctx)).toEqual({});
   });
+
+  it('w9: acepta foreignPartners (línea 3b) como booleano', () => {
+    const ok = applyStepPatch('w9', { taxClassification: 'llc', foreignPartners: true }, { data: {}, sensitive: {} }, ctx);
+    expect(ok.errors).toEqual({});
+    expect(ok.data.foreignPartners).toBe(true);
+    const off = applyStepPatch('w9', { foreignPartners: 'false' }, { data: ok.data, sensitive: {} }, ctx);
+    expect(off.data.foreignPartners).toBe(false);
+    const bad = applyStepPatch('w9', { foreignPartners: 'maybe' }, { data: {}, sensitive: {} }, ctx);
+    expect(bad.errors).toEqual({ foreignPartners: 'invalid' });
+  });
 });

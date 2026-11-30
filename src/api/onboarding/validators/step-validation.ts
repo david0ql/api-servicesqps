@@ -154,7 +154,7 @@ const ALLOWED_FIELDS: Record<StepKey, string[]> = {
   ssn: ['taxIdType', 'taxId', 'taxIdConfirm'],
   work_permit: ['needsWorkPermit', 'permitType', 'permitTypeOther', 'permitNumber', 'permitExpiration'],
   banking: ['bankName', 'accountHolderName', 'routingNumber', 'accountNumber', 'accountNumberConfirm', 'accountType'],
-  w9: ['name', 'businessName', 'taxClassification', 'llcClassification', 'otherClassification', 'exemptPayeeCode', 'fatcaCode', 'address', 'tinType', 'tin'],
+  w9: ['name', 'businessName', 'taxClassification', 'llcClassification', 'otherClassification', 'foreignPartners', 'exemptPayeeCode', 'fatcaCode', 'address', 'tinType', 'tin'],
   review: [],
 };
 
@@ -336,6 +336,12 @@ export const applyStepPatch = (
       applyEnum(patch, 'taxClassification', W9_CLASSIFICATIONS, data, errors);
       applyEnum(patch, 'llcClassification', W9_LLC_CLASSES, data, errors);
       applyText(patch, 'otherClassification', data, errors, 60);
+      // Línea 3b del W-9 (socios/beneficiarios extranjeros): solo aplica a partnership, trust_estate y llc.
+      if ('foreignPartners' in patch) {
+        const b = patch.foreignPartners === null ? false : toBool(patch.foreignPartners);
+        if (b === null) errors.foreignPartners = 'invalid';
+        else data.foreignPartners = b;
+      }
       if ('exemptPayeeCode' in patch) {
         if (isBlank(patch.exemptPayeeCode)) data.exemptPayeeCode = null;
         else if (/^([1-9]|1[0-3])$/.test(String(patch.exemptPayeeCode).trim())) data.exemptPayeeCode = String(patch.exemptPayeeCode).trim();

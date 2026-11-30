@@ -139,3 +139,33 @@ describe('pasos 3+ bloqueados sin consentimiento', () => {
     expect(err.getResponse()).toMatchObject({ code: 'APPLICATION_LOCKED' });
   });
 });
+
+describe('detalle admin: chequeo de edad sin exponer la fecha de nacimiento', () => {
+  const withDob = (dateOfBirth?: string) => {
+    const ctx = build('submitted');
+    (ctx.service as any).onboarding.getSensitive = async () => (dateOfBirth ? { dateOfBirth } : {});
+    return ctx.service;
+  };
+  const isoYearsAgo = (years: number, extraDays = 0) => {
+    const d = new Date();
+    d.setFullYear(d.getFullYear() - years);
+    d.setDate(d.getDate() - extraDays);
+    return d.toISOString().slice(0, 10);
+  };
+
+  it('mayor de edad: age e isAdult, sin dateOfBirth en la respuesta', async () => {
+    const detail: any = await withDob(isoYearsAgo(30, 2)).detail('5', superAdmin);
+    expect(detail.identityChecks).toEqual({ age: 30, isAdult: true });
+    expect(JSON.stringify(detail)).not.toContain('dateOfBirth"');
+  });
+
+  it('menor de edad: isAdult false', async () => {
+    const detail: any = await withDob(isoYearsAgo(17)).detail('5', superAdmin);
+    expect(detail.identityChecks).toEqual({ age: 17, isAdult: false });
+  });
+
+  it('sin fecha de nacimiento: null', async () => {
+    const detail: any = await withDob().detail('5', adminPapel);
+    expect(detail.identityChecks).toEqual({ age: null, isAdult: null });
+  });
+});
