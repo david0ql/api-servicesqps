@@ -45,6 +45,17 @@ const assertOnboardingEnabled = () => {
     throw new NotFoundException();
 };
 
+/**
+ * Id de la solicitud del aspirante. Acepta el guard mínimo de esta rama
+ * (`{ applicationId }`) y el del core (la entidad de la solicitud, con `id`).
+ */
+const applicantId = (req: any): string => {
+  const a = req?.applicant;
+  const id = a?.applicationId ?? a?.id;
+  if (!id) throw new ForbiddenException();
+  return String(id);
+};
+
 /** Envía un PDF como descarga, sin caché ni sniffing. */
 export const sendPdfAttachment = (
   res: Response,
@@ -91,7 +102,7 @@ export class OnboardingLegalController {
   signConsent(@Body() dto: ApplicantConsentDto, @Request() req: any) {
     assertOnboardingEnabled();
     return this.legalService.signConsentForApplicant(
-      req.applicant.applicationId,
+      applicantId(req),
       dto.legalDocumentId,
       dto,
       meta(req),
@@ -105,7 +116,7 @@ export class OnboardingLegalController {
   signW9(@Body() dto: W9SignDto, @Request() req: any) {
     assertOnboardingEnabled();
     return this.legalService.signW9ForApplicant(
-      req.applicant.applicationId,
+      applicantId(req),
       dto.signature,
       meta(req),
     );
@@ -116,7 +127,7 @@ export class OnboardingLegalController {
   @UseGuards(ApplicantAuthGuard)
   documents(@Request() req: any) {
     assertOnboardingEnabled();
-    return this.legalService.listForApplication(req.applicant.applicationId);
+    return this.legalService.listForApplication(applicantId(req));
   }
 }
 

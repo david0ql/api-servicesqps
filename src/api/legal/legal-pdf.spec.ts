@@ -195,3 +195,38 @@ describe('W-9', () => {
     expect(winAnsiSafe('Nguyễn Zoë')).toBe('Nguyen Zoë');
   });
 });
+
+describe('W-9 desde la fila de cleaner_applications (formato del core)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { encryptField } = require('../../common/crypto/field-crypto');
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { w9FromRow } = require('./application-data.provider');
+
+  beforeAll(() => {
+    process.env.ONBOARDING_ENC_KEY = Buffer.alloc(32, 3).toString('base64');
+  });
+
+  it('usa w9Tin cifrado, dirección del paso w9 y alias c_corporation', async () => {
+    const row = {
+      first_name: 'Ana', last_name: 'Pérez', email: 'a@b.c', phone: '+14075550000', language: 'es',
+      steps: JSON.stringify({
+        w9: { complete: true, data: { name: 'Ana Pérez', taxClassification: 'c_corporation', tinType: 'ein', address: { street: '1 Main St', apt: '2B', city: 'Orlando', state: 'FL', zip: '32801' } } },
+        ssn: { data: { taxIdType: 'ssn', ssnLast4: '6789' } },
+      }),
+      sensitive_enc: encryptField(JSON.stringify({ taxId: '123456789', w9Tin: '987654321' })),
+    };
+    const data = w9FromRow(row);
+    expect(data).toMatchObject({ name: 'Ana Pérez', tin: '987654321', tinType: 'ein', address: '1 Main St 2B', cityStateZip: 'Orlando, FL 32801' });
+    expect(validateW9Data(data)).toEqual([]);
+    const doc = await PDFDocument.load(loadW9Template());
+    applyW9Fields(doc.getForm(), data);
+    expect(doc.getForm().getCheckBox(W9_FIELDS.classification.c_corp).isChecked()).toBe(true);
+  });
+
+  it('sin w9Tin usa el TIN del paso ssn y la dirección de identity; sin TIN devuelve null', () => {
+    const steps = { w9: { data: { taxClassification: 'individual' } }, ssn: { data: { taxIdType: 'itin' } }, identity: { data: { address: { street: '9 Oak Rd', city: 'Tampa', state: 'FL', zip: '33601' } } } };
+    const data = w9FromRow({ first_name: 'Ana', last_name: 'Pérez', steps, sensitive_enc: encryptField(JSON.stringify({ taxId: '912-70-1234' })) });
+    expect(data).toMatchObject({ name: 'Ana Pérez', tin: '912701234', tinType: 'itin', address: '9 Oak Rd', cityStateZip: 'Tampa, FL 33601' });
+    expect(w9FromRow({ steps, sensitive_enc: null })).toBeNull();
+  });
+});

@@ -31,7 +31,9 @@ export const W9_FIELDS = {
   classification: {
     individual: `${B}c1_1[0]`,
     c_corp: `${B}c1_1[1]`,
+    c_corporation: `${B}c1_1[1]`, // alias usado por el core
     s_corp: `${B}c1_1[2]`,
+    s_corporation: `${B}c1_1[2]`, // alias usado por el core
     partnership: `${B}c1_1[3]`,
     trust_estate: `${B}c1_1[4]`,
     llc: `${B}c1_1[5]`,
