@@ -95,6 +95,8 @@ export interface ConsentPdfInput {
     applicationId?: string | null;
     userId?: string | null;
     email?: string | null;
+    /** Idioma en que se leyó (se firma la versión en inglés). */
+    readingLanguage?: string | null;
   };
 }
 
@@ -349,6 +351,9 @@ export const buildConsentDocDefinition = (
               L.language,
               `${L.languageName} (${doc.language.toUpperCase()})`,
             ),
+            ...(input.signature.readingLanguage && input.signature.readingLanguage !== doc.language
+              ? [metaRow('Read in', input.signature.readingLanguage === 'es' ? 'Spanish (ES) — signed in the English version, which prevails (clause 16)' : String(input.signature.readingLanguage))]
+              : []),
             metaRow(L.issued, doc.issuedDate ?? ''),
             metaRow(L.effective, doc.effectiveDate),
             metaRow(L.jurisdiction, LEGAL_JURISDICTION),

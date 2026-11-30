@@ -57,6 +57,12 @@ class SignBodyBase {
   @IsString()
   @MaxLength(150)
   fullName: string;
+
+  /** Idioma en que la persona LEYÓ el documento (se firma siempre en inglés). */
+  @ApiPropertyOptional({ enum: ['en', 'es'] })
+  @IsOptional()
+  @IsIn(['en', 'es'])
+  readingLanguage?: 'en' | 'es';
 }
 
 /** Cuerpo de POST /me/legal/:documentId/sign (legalDocumentId opcional: manda el de la ruta). */

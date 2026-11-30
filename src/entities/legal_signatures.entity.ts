@@ -45,7 +45,7 @@ export class LegalSignaturesEntity {
 
   /** { read, authorize, esign } (consentimiento) o { certify } (W-9). */
   @Column("json", { name: "consents", nullable: true })
-  consents: Record<string, boolean> | null;
+  consents: Record<string, boolean | string> | null;
 
   /** 'drawn' | 'typed' */
   @Column("varchar", { name: "method", length: 10 })
