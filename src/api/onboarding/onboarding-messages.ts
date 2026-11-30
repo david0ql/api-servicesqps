@@ -1,0 +1,66 @@
+/** Textos de SMS del onboarding (ES/EN). Funciones puras: no loguear su salida. */
+export type Lang = 'en' | 'es';
+
+export const lang = (value: unknown): Lang => (value === 'es' ? 'es' : 'en');
+
+const STEP_NAMES: Record<string, { es: string; en: string }> = {
+  language: { es: 'idioma', en: 'language' },
+  account: { es: 'cuenta', en: 'account' },
+  consent: { es: 'consentimiento', en: 'consent' },
+  photo: { es: 'foto', en: 'photo' },
+  identity: { es: 'identificación', en: 'ID' },
+  ssn: { es: 'seguro social', en: 'SSN' },
+  work_permit: { es: 'permiso de trabajo', en: 'work permit' },
+  banking: { es: 'banco', en: 'banking' },
+  w9: { es: 'W-9', en: 'W-9' },
+  review: { es: 'revisión', en: 'review' },
+};
+
+const withLink = (text: string, link?: string | null) => (link ? `${text} ${link}` : text);
+
+export const msgOtp = (l: Lang, code: string) =>
+  l === 'es'
+    ? `QPS: tu código de verificación es ${code}. Vence en 10 minutos. No lo compartas con nadie.`
+    : `QPS: your verification code is ${code}. It expires in 10 minutes. Do not share it with anyone.`;
+
+export const msgSubmitted = (l: Lang, link?: string | null) =>
+  withLink(
+    l === 'es'
+      ? 'QPS: recibimos tu solicitud. La revisaremos, normalmente en 24 horas. Consulta el estado aquí:'
+      : "QPS: we received your application. We'll review it, usually within 24 hours. Check the status here:",
+    link,
+  );
+
+export const msgInReview = (l: Lang) =>
+  l === 'es' ? 'QPS: tu solicitud está en revisión.' : 'QPS: your application is now under review.';
+
+export const msgNeedsChanges = (l: Lang, steps: string[], link?: string | null) => {
+  const names = steps.map((s) => STEP_NAMES[s]?.[l] ?? s).join(', ');
+  return withLink(
+    l === 'es'
+      ? `QPS: tu solicitud necesita correcciones (${names}). Entra para corregirlas:`
+      : `QPS: your application needs some changes (${names}). Open it to fix them:`,
+    link,
+  );
+};
+
+export const msgRejected = (l: Lang, reason?: string | null) => {
+  const base = l === 'es' ? 'QPS: lo sentimos, tu solicitud no fue aprobada.' : "QPS: we're sorry, your application was not approved.";
+  return reason ? `${base} ${l === 'es' ? 'Motivo' : 'Reason'}: ${reason}` : base;
+};
+
+export const msgApproved = (l: Lang, username: string, tempPassword: string, appUrl?: string | null) => {
+  const text =
+    l === 'es'
+      ? `QPS: ¡tu solicitud fue aprobada! Usuario: ${username} Clave temporal: ${tempPassword} (te pediremos cambiarla al entrar).`
+      : `QPS: your application was approved! Username: ${username} Temporary password: ${tempPassword} (you'll be asked to change it at login).`;
+  if (!appUrl) return text;
+  return `${text} ${l === 'es' ? 'Descarga la app:' : 'Download the app:'} ${appUrl}`;
+};
+
+export const msgWithdrawn = (l: Lang) =>
+  l === 'es' ? 'QPS: tu solicitud fue retirada.' : 'QPS: your application was withdrawn.';
+
+/** A los super admins (siempre en español, como las aprobaciones). */
+export const msgAdminNewApplication = (applicationId: string, fullName: string, resubmitted: boolean) =>
+  `QPS: ${resubmitted ? 'solicitud corregida' : 'nueva solicitud'} de cleaner #${applicationId} (${fullName}) lista para revisión.`;

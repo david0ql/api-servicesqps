@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import type { BufferOptions, CustomTableLayout, TDocumentDefinitions } from 'pdfmake/interfaces';
 import PdfPrinter from 'pdfmake';
 
-const fonts = {
+export const fonts = {
     Roboto: {
         normal: 'fonts/Roboto-Regular.ttf',
         bold: 'fonts/Roboto-Medium.ttf',

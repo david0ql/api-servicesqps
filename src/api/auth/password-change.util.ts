@@ -41,6 +41,15 @@ const ALLOWLIST: AllowRule[] = [
   // Push token del dispositivo (multi-cuenta): se registra al abrir la app.
   { method: 'POST', pattern: /^\/users\/me\/push-token$/ },
   { method: 'DELETE', pattern: /^\/users\/me\/push-token$/ },
+  // Onboarding en la app (gate legal + capacitación).
+  { method: 'GET', pattern: /^\/me\/onboarding$/ },
+  { method: 'GET', pattern: /^\/me\/legal(\/[^?#]*)?$/ },
+  { method: 'POST', pattern: /^\/me\/legal(\/[^?#]*)?$/ },
+  { method: 'GET', pattern: /^\/me\/training(\/[^?#]*)?$/ },
+  { method: 'POST', pattern: /^\/me\/training(\/[^?#]*)?$/ },
+  // Documentos legales propios (re-aceptación de QPS-LEGAL-001 y copias firmadas).
+  { method: 'GET', pattern: /^\/me\/legal\/(signatures|pending)$/ },
+  { method: 'POST', pattern: /^\/me\/legal\/\d+\/sign$/ },
 ];
 
 /** Quita query string, barras finales y normaliza a minúsculas. */

@@ -146,6 +146,7 @@ export class UsersService {
         'user.roleId',
         'user.isActive',
       'user.mustChangePassword',
+        'user.onboardingStatus',
         'user.hasWorkZone',
         'user.createdAt',
         'role.id',
