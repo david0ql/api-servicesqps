@@ -3,6 +3,7 @@ process.env.TZ = 'America/New_York';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { ClassSerializerInterceptor, ValidationPipe } from '@nestjs/common';
 import { NestFactory, Reflector } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'path';
 import * as express from 'express';
 import moment from 'moment-timezone';
@@ -15,7 +16,9 @@ moment.tz.setDefault('America/New_York');
 
 async function bootstrap() {
   // rawBody: el webhook de TextBee verifica la firma HMAC sobre el body crudo.
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+  // Firmas dibujadas (PNG en data URL, hasta ~500KB) y HTML de documentos legales.
+  app.useBodyParser('json', { limit: '2mb' });
 
   app.useGlobalPipes(new ValidationPipe({ forbidNonWhitelisted: true, whitelist: true, transform: true }));
   app.useGlobalInterceptors(new ClassSerializerInterceptor(app.get(Reflector)));

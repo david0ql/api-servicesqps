@@ -29,6 +29,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     async validate(req: any, payload: JwtPayload): Promise<{ user: UsersEntity }> {
         const { id } = payload;
 
+        // Un JWT de aspirante (aud 'applicant', sin id) no sirve para endpoints de usuario.
+        // Sin este corte, findOne({ where: { id: undefined } }) devolvería el primer usuario.
+        if (!id || (payload as any)?.aud === 'applicant') {
+            throw new UnauthorizedException('User not found');
+        }
+
         const user = await this.usersRepository.findOne({
             where: {
                 id,
