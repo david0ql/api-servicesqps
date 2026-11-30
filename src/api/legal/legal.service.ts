@@ -693,7 +693,11 @@ export class LegalService implements PendingLegalProvider {
       // blanco de firma): solo si nadie la ha firmado todavía.
       const sha = sha256Hex(input.html);
       if (exists.sha256 !== sha) {
-        const signed = await this.signaturesRepo.count({ where: { legalDocumentId: exists.id } as any });
+        // La copia de LECTURA (no inglés) se puede corregir aunque tenga firmas viejas:
+        // cada firma guarda su propio PDF y el hash del texto que se firmó.
+        const signed = input.language === SIGNING_LANGUAGE
+          ? await this.signaturesRepo.count({ where: { legalDocumentId: exists.id } as any })
+          : 0;
         if (signed === 0) {
           await this.documentsRepo.update(exists.id, { html: input.html, title: input.title, sha256: sha });
           return 'exists';
