@@ -27,7 +27,16 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
 
     async validate(req: any, payload: JwtPayload): Promise<{ user: UsersEntity }> {
-        const { id } = payload;
+        // Los tokens de aspirantes (onboarding) no sirven para endpoints de usuarios.
+        // Sin `id` además findOne({ where: { id: undefined } }) devolvería el primer usuario.
+        const aud = (payload as any)?.aud;
+        if (aud === 'applicant' || (Array.isArray(aud) && aud.includes('applicant')) || (payload as any)?.typ === 'applicant') {
+            throw new UnauthorizedException('User not found');
+        }
+        const { id } = payload ?? ({} as JwtPayload);
+        if (id === undefined || id === null || String(id).trim() === '') {
+            throw new UnauthorizedException('User not found');
+        }
 
         const user = await this.usersRepository.findOne({
             where: {

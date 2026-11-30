@@ -30,6 +30,18 @@ interface EnvVars {
     ADMIN_PAPEL_NAME: string
     ADMIN_PAPEL_PHONE: string
     CLEANER_ZONE_ENFORCE_FROM: string
+    ONBOARDING_ENABLED: boolean
+    ONBOARDING_ENC_KEY: string
+    ONBOARDING_JWT_SECRET: string
+    ONBOARDING_RETENTION_DAYS: number
+    ONBOARDING_DRAFT_RETENTION_DAYS: number
+    ONBOARDING_STORAGE_DIR: string
+    ONBOARDING_API_PUBLIC_URL: string
+    ONBOARDING_PUBLIC_WEB_URL: string
+    ONBOARDING_APP_DOWNLOAD_URL: string
+    ONBOARDING_SMS_ENABLED: boolean
+    ONBOARDING_OTP_DEBUG: boolean
+    ONBOARDING_MAX_FILES: number
 }
 
 const envSchema = joi
@@ -74,6 +86,28 @@ const envSchema = joi
     // Zona de trabajo de las cleaners: hasta el dia anterior (fecha de Nueva York)
     // aparecen todas en los selectores y no se valida; desde este dia solo las elegibles.
     CLEANER_ZONE_ENFORCE_FROM: joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).empty('').default('2026-12-16'),
+    // Auto-registro de cleaners (onboarding). Por defecto activo solo en servicesqps.
+    ONBOARDING_ENABLED: joi.boolean().empty('').default((parent: Record<string, unknown>) => parent?.TENANT_ID === 'servicesqps'),
+    // 32 bytes en base64 (openssl rand -base64 32). Vacío = endpoints de onboarding responden 503.
+    ONBOARDING_ENC_KEY: joi.string().allow('').default(''),
+    // Secreto del JWT de aspirantes. Vacío = derivado de JWT_SECRET (distinto del de usuarios).
+    ONBOARDING_JWT_SECRET: joi.string().allow('').default(''),
+    // Retención: rechazadas/retiradas se purgan a los N días; borradores sin actividad a los M días.
+    ONBOARDING_RETENTION_DAYS: joi.number().min(1).empty('').default(90),
+    ONBOARDING_DRAFT_RETENTION_DAYS: joi.number().min(1).empty('').default(30),
+    // Directorio de archivos cifrados (NO servido estáticamente). Vacío = <cwd>/secure-storage
+    ONBOARDING_STORAGE_DIR: joi.string().allow('').default(''),
+    // Base pública del API para las URLs firmadas de vista previa. Vacío = REPORTS_PUBLIC_BASE_URL
+    ONBOARDING_API_PUBLIC_URL: joi.string().allow('').default(''),
+    // Web pública (para el link en los SMS al aspirante, ej. https://web.servicesqps.com)
+    ONBOARDING_PUBLIC_WEB_URL: joi.string().allow('').default(''),
+    // Link de descarga de la app que se manda al aprobar.
+    ONBOARDING_APP_DOWNLOAD_URL: joi.string().allow('').default(''),
+    // SMS del onboarding (OTP y avisos). Independiente de ENABLE_NOTIFICATIONS: sin SMS no hay OTP.
+    ONBOARDING_SMS_ENABLED: joi.boolean().empty('').default(true),
+    // Solo desarrollo: con SMS deshabilitado, escribe el OTP en el log.
+    ONBOARDING_OTP_DEBUG: joi.boolean().empty('').default(false),
+    ONBOARDING_MAX_FILES: joi.number().min(1).empty('').default(20),
   })
   .unknown(true)
   .required();
