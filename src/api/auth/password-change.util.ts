@@ -47,6 +47,9 @@ const ALLOWLIST: AllowRule[] = [
   { method: 'POST', pattern: /^\/me\/legal(\/[^?#]*)?$/ },
   { method: 'GET', pattern: /^\/me\/training(\/[^?#]*)?$/ },
   { method: 'POST', pattern: /^\/me\/training(\/[^?#]*)?$/ },
+  // Documentos legales propios (re-aceptación de QPS-LEGAL-001 y copias firmadas).
+  { method: 'GET', pattern: /^\/me\/legal\/(signatures|pending)$/ },
+  { method: 'POST', pattern: /^\/me\/legal\/\d+\/sign$/ },
 ];
 
 /** Quita query string, barras finales y normaliza a minúsculas. */
