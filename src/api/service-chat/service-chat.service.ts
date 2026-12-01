@@ -73,6 +73,8 @@ const SYSTEM_USER: ServiceChatUser = {
   roleId: null,
 };
 
+const ATTACHMENT_BURST_MS = 2 * 60 * 1000;
+
 @Injectable()
 export class ServiceChatService {
   private readonly logger = new Logger(ServiceChatService.name);
@@ -436,6 +438,12 @@ export class ServiceChatService {
     sender: ServiceChatUser,
     message: ServiceChatMessageDto,
   ) {
+    // Varias fotos seguidas (la app permite elegir hasta 10): solo la primera
+    // de la rafaga avisa, para no mandar 10 push/SMS a cada admin y QA.
+    if (message.attachmentPath && this.isAttachmentBurst(service.id, sender.id)) {
+      return;
+    }
+
     const recipients = await this.resolveChatRecipients(service, sender.id);
     if (recipients.length === 0) {
       return;
@@ -463,6 +471,21 @@ export class ServiceChatService {
         users: usersWithPhone,
       },
     });
+  }
+
+  private readonly lastAttachmentNotice = new Map<string, number>();
+
+  /** true si el mismo usuario ya aviso un adjunto de este servicio hace < 2 min. */
+  private isAttachmentBurst(serviceId: string, senderId: string, now = Date.now()): boolean {
+    const key = `${serviceId}:${senderId}`;
+    const last = this.lastAttachmentNotice.get(key);
+    this.lastAttachmentNotice.set(key, now);
+    if (this.lastAttachmentNotice.size > 5000) {
+      for (const [k, at] of this.lastAttachmentNotice) {
+        if (now - at > ATTACHMENT_BURST_MS) this.lastAttachmentNotice.delete(k);
+      }
+    }
+    return last !== undefined && now - last < ATTACHMENT_BURST_MS;
   }
 
   private buildNotificationContent(

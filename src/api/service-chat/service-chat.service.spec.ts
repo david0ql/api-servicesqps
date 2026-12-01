@@ -103,4 +103,16 @@ describe('ServiceChatService', () => {
     expect(rowsQb.skip).not.toHaveBeenCalled();
     expect(rowsQb.take).not.toHaveBeenCalled();
   });
+
+  it('groups attachment bursts: only the first photo of a 2-minute burst notifies', () => {
+    const svc = new ServiceChatService({} as any, {} as any, {} as any, {} as any);
+    const burst = (sid: string, uid: string, at: number) => (svc as any).isAttachmentBurst(sid, uid, at);
+    const t0 = 1_000_000;
+    expect(burst('s1', 'c1', t0)).toBe(false);
+    expect(burst('s1', 'c1', t0 + 5_000)).toBe(true);
+    expect(burst('s1', 'c1', t0 + 60_000)).toBe(true);
+    expect(burst('s2', 'c1', t0 + 60_000)).toBe(false);
+    expect(burst('s1', 'c2', t0 + 60_000)).toBe(false);
+    expect(burst('s1', 'c1', t0 + 60_000 + 121_000)).toBe(false);
+  });
 });
