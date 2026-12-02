@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, Query, Request, HttpException, HttpStatus } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards, Query, Request, HttpException, HttpStatus, ForbiddenException, Logger } from '@nestjs/common';
 import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '@nestjs/passport';
 import moment from 'moment-timezone';
@@ -17,12 +17,15 @@ import { PageDto } from '../../dto/page.dto';
 import { SkipApproval } from '../../decorators/skip-approval.decorator';
 import { ApprovalsService } from '../approvals/approvals.service';
 import { ServiceBlockedByBlackoutException } from '../community-blackouts/community-blackouts.service';
-import { isAdminPapel } from '../../constants/roles';
+import { isAdminPapel, ROLE_SUPER_ADMIN } from '../../constants/roles';
+import { serviceDeleteDecision } from './service-delete-policy.util';
 
 @ApiBearerAuth()
 @ApiTags('services')
 @Controller('services')
 export class ServicesController {
+  private readonly logger = new Logger(ServicesController.name);
+
   constructor(
     private readonly servicesService: ServicesService,
     private readonly approvalsService: ApprovalsService,
@@ -244,8 +247,42 @@ export class ServicesController {
 
   @Delete(':id')
   @UseGuards(AuthGuard('jwt'))
-  remove(@Param('id') id: string) {
-    return this.servicesService.remove(id);
+  async remove(@Param('id') id: string, @Request() req: any) {
+    const user = req.user.user;
+    const decision = serviceDeleteDecision(user?.roleId, req.approvedReplay === true);
+
+    if (decision === 'forbidden') {
+      throw new ForbiddenException('You are not allowed to delete services.');
+    }
+
+    if (decision === 'approval') {
+      // Manager / supervisor: el borrado queda pendiente hasta que un super
+      // admin lo apruebe (SMS con enlace o "Solicitudes de aprobación").
+      const change = await this.approvalsService.queueRequest({
+        method: req.method,
+        url: req.originalUrl ?? req.url,
+        body: null,
+        user,
+      });
+      throw new HttpException(
+        {
+          pendingApproval: true,
+          id: change.id,
+          code: change.code,
+          summary: change.summary,
+          message: `Para eliminar un servicio se necesita la aprobación del administrador. Se envió la solicitud (código ${change.code}); te avisaremos por SMS.`,
+        },
+        HttpStatus.ACCEPTED,
+      );
+    }
+
+    const result = await this.servicesService.remove(id);
+    // Rastro de quién borra (los borrados son físicos: sin esto no queda registro).
+    this.logger.log(
+      `Servicio ${id} eliminado por usuario ${user?.id} (${user?.name ?? '?'}, rol ${user?.roleId})` +
+        (req.approvedReplay ? ' con aprobación' : ''),
+    );
+    return result;
   }
 
   @Delete('/community/:communityId/range')
@@ -256,7 +293,16 @@ export class ServicesController {
     @Param('communityId') communityId: string,
     @Query('startDate') startDate: string,
     @Query('endDate') endDate: string,
+    @Request() req: any,
   ) {
+    // Borrado masivo: solo super admin (Admin Papel pasa por el interceptor).
+    const roleId = String(req.user?.user?.roleId ?? '');
+    if (!req.approvedReplay && roleId !== ROLE_SUPER_ADMIN && !isAdminPapel(roleId)) {
+      throw new ForbiddenException('Only administrators can delete services in bulk.');
+    }
+    this.logger.log(
+      `Servicios de la comunidad ${communityId} (${startDate}..${endDate}) eliminados por usuario ${req.user?.user?.id}`,
+    );
     return this.servicesService.removeByCommunityDateRange(communityId, startDate, endDate);
   }
 }
