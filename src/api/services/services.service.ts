@@ -615,6 +615,7 @@ export class ServicesService {
         'assignmentExpiredAt',
         'communityId',
         'date',
+        'typeId',
       ],
     });
 
@@ -704,6 +705,12 @@ export class ServicesService {
   
     if (!service) {
       throw new NotFoundException(`Service with ID ${id} not found`);
+    }
+
+    // Cambió el tipo: los valores congelados eran del tipo anterior.
+    if (updateServiceDto.typeId !== undefined && String(updateServiceDto.typeId ?? '') !== String(existingService.typeId ?? '')) {
+      service.typePriceSnapshot = null;
+      service.typeCommissionSnapshot = null;
     }
   
     if (updateServiceDto.extraId) {
