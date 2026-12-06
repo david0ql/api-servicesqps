@@ -48,6 +48,18 @@ export class ServicesEntity {
   @Column("bigint", { name: "type_id", unsigned: true, nullable: true })
   typeId: string | null;
 
+  /**
+   * Precio y comisión del tipo congelados para este servicio. Se llenan cuando
+   * el tipo cambia de valores: los servicios anteriores a la fecha del cambio
+   * guardan los valores viejos y así los informes del pasado no cambian.
+   * NULL = usa los valores actuales del tipo.
+   */
+  @Column("double", { name: "type_price_snapshot", precision: 8, scale: 2, nullable: true })
+  typePriceSnapshot: number | null;
+
+  @Column("decimal", { name: "type_commission_snapshot", precision: 8, scale: 2, nullable: true })
+  typeCommissionSnapshot: number | string | null;
+
   @Column("bigint", { name: "status_id", unsigned: true, nullable: true })
   statusId: string | null;
 
@@ -259,4 +271,5 @@ export class ServicesEntity {
   @ManyToOne(() => TypesEntity, (typesEntity) => typesEntity.services)
   @JoinColumn([{ name: "type_id", referencedColumnName: "id" }])
   type: TypesEntity | null;
+
 }
