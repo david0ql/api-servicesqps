@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsArray, IsDateString, IsOptional, IsString } from 'class-validator';
+import { IsArray, IsDateString, IsOptional, IsString, MaxLength, ValidateIf } from 'class-validator';
+import { Transform } from 'class-transformer';
 
 export class CreateServiceDto {
     @ApiProperty({
@@ -84,4 +85,22 @@ export class CreateServiceDto {
     @IsArray()
     @IsString({ each: true })
     extraId?: string[] | null;
+
+    /** Clave del edificio para este apartamento (si es distinta a la del complex). */
+    @ApiProperty({ description: 'Clave del edificio', example: '5678', required: false, nullable: true })
+    @IsOptional()
+    @Transform(({ value }) => (typeof value === 'string' ? value.trim() || null : value))
+    @ValidateIf((_, value) => value !== null)
+    @IsString()
+    @MaxLength(120)
+    buildingCode?: string | null;
+
+    /** Clave para entrar al apartamento (puerta / lockbox). */
+    @ApiProperty({ description: 'Clave del apartamento', example: '2580', required: false, nullable: true })
+    @IsOptional()
+    @Transform(({ value }) => (typeof value === 'string' ? value.trim() || null : value))
+    @ValidateIf((_, value) => value !== null)
+    @IsString()
+    @MaxLength(120)
+    apartmentCode?: string | null;
 }

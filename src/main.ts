@@ -11,6 +11,7 @@ import moment from 'moment-timezone';
 import { AppModule } from './app.module';
 
 import envVars from './config/env';
+import { AccessCodesInterceptor } from './api/services/access-codes.interceptor';
 
 moment.tz.setDefault('America/New_York');
 
@@ -22,6 +23,8 @@ async function bootstrap() {
 
   app.useGlobalPipes(new ValidationPipe({ forbidNonWhitelisted: true, whitelist: true, transform: true }));
   app.useGlobalInterceptors(new ClassSerializerInterceptor(app.get(Reflector)));
+  // Claves de acceso (portón/edificio/apartamento): solo staff, cleaner asignada y QA.
+  app.useGlobalInterceptors(new AccessCodesInterceptor());
 
   const config = new DocumentBuilder()
     .setTitle('Services QPS API')
