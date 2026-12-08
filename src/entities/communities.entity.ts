@@ -83,6 +83,16 @@ export class CommunitiesEntity {
   @Column("boolean", { name: "show_contacts_in_app", default: false })
   showContactsInApp: boolean;
 
+  // Claves de acceso del complex. Solo las ven el staff, la cleaner asignada
+  // (servicio aceptado) y la QA mientras el servicio está activo: ver
+  // access-codes.util (AccessCodesInterceptor las quita de las respuestas).
+  @Column("varchar", { name: "gate_code", length: 120, nullable: true })
+  gateCode: string | null;
+
+  /** Clave general del edificio (cada servicio puede tener la suya). */
+  @Column("varchar", { name: "building_code", length: 120, nullable: true })
+  buildingCode: string | null;
+
   // Si esta activo, managers (rol 3) y supervisores (rol 6) no pueden elegir
   // hora al crear/editar servicios: el servicio queda siempre a las 00:00.
   @Column("boolean", { name: "lock_schedule_for_staff", default: false })

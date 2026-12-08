@@ -48,6 +48,14 @@ export class ServicesEntity {
   @Column("bigint", { name: "type_id", unsigned: true, nullable: true })
   typeId: string | null;
 
+  /** Clave del edificio para este servicio (si es distinta a la del complex). */
+  @Column("varchar", { name: "building_code", length: 120, nullable: true })
+  buildingCode: string | null;
+
+  /** Clave para entrar al apartamento (puerta / lockbox). */
+  @Column("varchar", { name: "apartment_code", length: 120, nullable: true })
+  apartmentCode: string | null;
+
   /**
    * Precio y comisión del tipo congelados para este servicio. Se llenan cuando
    * el tipo cambia de valores: los servicios anteriores a la fecha del cambio

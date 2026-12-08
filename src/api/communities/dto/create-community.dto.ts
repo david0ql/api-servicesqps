@@ -109,6 +109,20 @@ export class CreateCommunityDto {
     @MaxLength(30)
     managerContactPhone?: string | null;
 
+    @ApiProperty({ description: 'Clave del portón del complex', example: '#1234', required: false, nullable: true })
+    @IsOptional()
+    @ValidateIf((_, value) => value !== null)
+    @IsString()
+    @MaxLength(120)
+    gateCode?: string | null;
+
+    @ApiProperty({ description: 'Clave general del edificio', example: '5678', required: false, nullable: true })
+    @IsOptional()
+    @ValidateIf((_, value) => value !== null)
+    @IsString()
+    @MaxLength(120)
+    buildingCode?: string | null;
+
     @ApiProperty({ description: 'Mostrar los contactos del complex en la app del cleaner', example: false, required: false, default: false })
     @IsOptional()
     @IsBoolean()
