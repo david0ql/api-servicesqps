@@ -16,7 +16,8 @@ const TRANSITIONS: Record<ApplicationAction, { from: ApplicationStatus[]; to: Ap
   start_review: { from: ['submitted'], to: 'in_review' },
   approve: { from: ['submitted', 'in_review'], to: 'approved' },
   reject: { from: ['submitted', 'in_review', 'needs_changes'], to: 'rejected' },
-  request_changes: { from: ['submitted', 'in_review'], to: 'needs_changes' },
+  // needs_changes -> needs_changes: el revisor puede agregar o ajustar correcciones mientras el aspirante aún no reenvía.
+  request_changes: { from: ['submitted', 'in_review', 'needs_changes'], to: 'needs_changes' },
   purge: { from: ['draft', 'rejected', 'withdrawn', 'needs_changes'], to: 'purged' },
 };
 
