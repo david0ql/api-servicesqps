@@ -194,7 +194,7 @@ const blocksToContent = (blocks: LegalBlock[]): Content[] =>
     });
 
 const fmt = (d: Date, tz: string) =>
-  moment(d).tz(tz).format('YYYY-MM-DD HH:mm:ss z');
+  moment(d).tz(tz).format('MM/DD/YYYY hh:mm:ss A z');
 
 export const buildConsentDocDefinition = (
   input: ConsentPdfInput,
