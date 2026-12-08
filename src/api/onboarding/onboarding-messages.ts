@@ -80,7 +80,23 @@ export const msgApproved = (
   } else if (androidUrl) {
     lines.push(`${l === 'es' ? 'Descarga la app (Android)' : 'Download the app (Android)'}: ${androidUrl}`);
   }
-  return lines.length ? `${text}\n\n${lines.join('\n')}` : text;
+  // iOS no deja tocar links de remitentes desconocidos y al copiarlos a mano se
+  // cortan: mandamos también el código para canjearlo directo en el App Store.
+  const code = iosUrl ? redeemCodeOf(iosUrl) : null;
+  if (code) {
+    lines.push(
+      l === 'es'
+        ? `Si el link no abre: App Store > tu foto (arriba a la derecha) > Canjear tarjeta de regalo o código > escribe el código: ${code}`
+        : `If the link doesn't open: App Store > your photo (top right) > Redeem Gift Card or Code > enter the code: ${code}`,
+    );
+  }
+  return lines.length ? `${text}\n\n${lines.join('\n\n')}` : text;
+};
+
+/** Código de canje de un link de Apple (…/redeem?code=XXXX&ctx=apps). */
+export const redeemCodeOf = (url: string): string | null => {
+  const m = /[?&]code=([A-Z0-9]+)/i.exec(url);
+  return m ? m[1].toUpperCase() : null;
 };
 
 export const msgWithdrawn = (l: Lang) =>
