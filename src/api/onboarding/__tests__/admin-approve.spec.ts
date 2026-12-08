@@ -33,11 +33,15 @@ const build = (status = 'in_review', takenCount = 0) => {
   const audit = { log: jest.fn() };
   const notify = { sendInBackground: jest.fn(), statusLink: () => null };
   const legal = { hasValidConsent: async () => true, hasW9: async () => true, linkSignaturesToUser: jest.fn() };
+  const downloadCodes = { assign: jest.fn(async () => codeToAssign) };
   const service = new OnboardingAdminService(
     applications as any, files as any, users as any, onboarding as any, storage as any, audit as any, notify as any, legal as any,
+    downloadCodes as any,
   );
-  return { service, applications, usersRepo, storage, notify, legal, audit };
+  return { service, applications, usersRepo, storage, notify, legal, audit, downloadCodes };
 };
+
+let codeToAssign: any = null;
 
 describe('aprobar solicitud -> crea el usuario cleaner', () => {
   it('crea rol 4 con clave temporal, cambio obligatorio y training pendiente', async () => {
@@ -71,6 +75,21 @@ describe('aprobar solicitud -> crea el usuario cleaner', () => {
     expect(text).toContain(result.temporaryPassword);
     expect(text).toContain('Clave temporal'); // idioma de la solicitud (es)
     expect(text).toContain('https://qps.app/download');
+  });
+
+  it('manda en el SMS un código de descarga de iPhone distinto por cleaner', async () => {
+    codeToAssign = { url: 'https://apps.apple.com/redeem?code=ABC123&ctx=apps', code: 'ABC123', remaining: 3 };
+    try {
+      const { service, notify, downloadCodes, usersRepo } = build();
+      const result: any = await service.approve('5', {}, superAdmin, meta);
+      expect(downloadCodes.assign).toHaveBeenCalledWith('5', usersRepo.rows[0].id);
+      const [, text] = notify.sendInBackground.mock.calls[0];
+      expect(text).toContain('https://apps.apple.com/redeem?code=ABC123&ctx=apps');
+      expect(text).toContain('iPhone');
+      expect(result.download).toMatchObject({ iosCodesRemaining: 3, noCodesLeft: false });
+    } finally {
+      codeToAssign = null;
+    }
   });
 
   it('usuario ya existente: 409 y no crea nada', async () => {
