@@ -216,7 +216,7 @@ export const fillW9Pdf = async (
   });
 
   const legend =
-    `Signed electronically ${moment(signature.signedAt).utc().format('YYYY-MM-DD HH:mm:ss')} UTC` +
+    `Signed electronically ${moment(signature.signedAt).utc().format('MM/DD/YYYY hh:mm:ss A')} UTC` +
     (signature.signatureId ? ` · Record #${signature.signatureId}` : '') +
     ' · QPS App';
   page.drawText(legend, {
