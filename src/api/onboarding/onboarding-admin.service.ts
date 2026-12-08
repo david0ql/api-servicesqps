@@ -27,6 +27,7 @@ import { OnboardingService } from './onboarding.service';
 import { ApplicationAction, nextStatus } from './status-machine';
 import { SecureFileStorageService } from './storage/secure-file-storage.service';
 import { generateTempPassword } from './temp-password.util';
+import { AppDownloadCodesService } from './app-download-codes.service';
 import { ageOn, formatTaxId, isIsoDate, sanitizeText } from './validators/us-validators';
 import { AdminListApplicationsDto } from './dto/admin.dto';
 
@@ -50,6 +51,7 @@ export class OnboardingAdminService {
     private readonly notify: OnboardingNotifyService,
     @Inject(LEGAL_SIGNATURE_LOOKUP)
     private readonly legal: LegalSignatureLookup,
+    private readonly downloadCodes: AppDownloadCodesService,
   ) { }
 
   private async load(id: string): Promise<CleanerApplicationsEntity> {
@@ -291,13 +293,30 @@ export class OnboardingAdminService {
     );
     if (this.legal.linkSignaturesToUser) await this.legal.linkSignaturesToUser(app.id, user.id);
     await this.audit.log({ applicationId: app.id, actorType: 'admin', actorUserId: actor.id, action: 'approved', detail: { userId: user.id, username }, meta });
-    this.notify.sendInBackground(app.phone, msgApproved(lang(app.language), username, tempPassword, envVars.ONBOARDING_APP_DOWNLOAD_URL || null), 'approved');
+    // Link para instalar la app: iPhone con un código de Apple de un solo uso
+    // (uno por cleaner) y, si está configurado, el link de Android.
+    let iosDownload: Awaited<ReturnType<AppDownloadCodesService['assign']>> = null;
+    try {
+      iosDownload = await this.downloadCodes.assign(app.id, user.id);
+    } catch (error) {
+      this.logger.error(`No se pudo asignar código de descarga a la solicitud ${app.id}: ${error?.message}`);
+    }
+    const iosUrl = iosDownload?.url ?? (envVars.ONBOARDING_APP_DOWNLOAD_URL || null);
+    const androidUrl = process.env.ONBOARDING_ANDROID_DOWNLOAD_URL || null;
+    this.notify.sendInBackground(app.phone, msgApproved(lang(app.language), username, tempPassword, iosUrl, androidUrl), 'approved');
 
     return {
       application: await this.detail(app.id, actor),
       user: { id: user.id, username, name: fullName },
       // Se devuelve UNA vez para que el admin la pueda dar; no se guarda en claro.
       temporaryPassword: tempPassword,
+      download: {
+        iosUrl,
+        androidUrl,
+        /** Códigos de iPhone que quedan (null si no se pudo consultar). */
+        iosCodesRemaining: iosDownload?.remaining ?? null,
+        noCodesLeft: !iosDownload,
+      },
     };
   }
 

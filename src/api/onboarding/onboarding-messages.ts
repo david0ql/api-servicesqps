@@ -59,13 +59,28 @@ export const msgRejected = (l: Lang, reason?: string | null) => {
   return reason ? `${base} ${l === 'es' ? 'Motivo' : 'Reason'}: ${reason}` : base;
 };
 
-export const msgApproved = (l: Lang, username: string, tempPassword: string, appUrl?: string | null) => {
+export const msgApproved = (
+  l: Lang,
+  username: string,
+  tempPassword: string,
+  iosUrl?: string | null,
+  androidUrl?: string | null,
+) => {
   const text =
     l === 'es'
       ? `QPS: ¡tu solicitud fue aprobada! Usuario: ${username} Clave temporal: ${tempPassword} (te pediremos cambiarla al entrar).`
       : `QPS: your application was approved! Username: ${username} Temporary password: ${tempPassword} (you'll be asked to change it at login).`;
-  if (!appUrl) return text;
-  return `${text} ${l === 'es' ? 'Descarga la app:' : 'Download the app:'} ${appUrl}`;
+  const lines: string[] = [];
+  if (iosUrl && androidUrl) {
+    lines.push(`${l === 'es' ? 'Descarga la app en iPhone' : 'Download the app on iPhone'}: ${iosUrl}`);
+    lines.push(`Android: ${androidUrl}`);
+  } else if (iosUrl) {
+    // Hoy solo hay link de iPhone (código de Apple de un solo uso).
+    lines.push(`${l === 'es' ? 'Descarga la app (iPhone)' : 'Download the app (iPhone)'}: ${iosUrl}`);
+  } else if (androidUrl) {
+    lines.push(`${l === 'es' ? 'Descarga la app (Android)' : 'Download the app (Android)'}: ${androidUrl}`);
+  }
+  return lines.length ? `${text}\n\n${lines.join('\n')}` : text;
 };
 
 export const msgWithdrawn = (l: Lang) =>

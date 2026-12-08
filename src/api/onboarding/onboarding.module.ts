@@ -1,3 +1,5 @@
+import { AppDownloadCodesEntity } from '../../entities/app_download_codes.entity';
+import { AppDownloadCodesService } from './app-download-codes.service';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
@@ -35,6 +37,7 @@ import { TrainingService } from './training/training.service';
     AuthModule,
     TextBeeModule,
     TypeOrmModule.forFeature([
+      AppDownloadCodesEntity,
       CleanerApplicationsEntity,
       OnboardingFilesEntity,
       OnboardingOtpsEntity,
@@ -46,6 +49,7 @@ import { TrainingService } from './training/training.service';
   ],
   controllers: [OnboardingPublicController, OnboardingApplicantController, OnboardingAdminController, MeOnboardingController],
   providers: [
+    AppDownloadCodesService,
     OnboardingService,
     OnboardingAdminService,
     OnboardingAuditService,
