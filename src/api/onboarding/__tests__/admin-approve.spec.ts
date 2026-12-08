@@ -86,6 +86,7 @@ describe('aprobar solicitud -> crea el usuario cleaner', () => {
       const [, text] = notify.sendInBackground.mock.calls[0];
       expect(text).toContain('https://apps.apple.com/redeem?code=ABC123&ctx=apps');
       expect(text).toContain('iPhone');
+      expect(text).toContain('Canjear tarjeta de regalo o código > escribe el código: ABC123');
       expect(result.download).toMatchObject({ iosCodesRemaining: 3, noCodesLeft: false });
     } finally {
       codeToAssign = null;
