@@ -9,6 +9,7 @@ describe('máquina de estados de la solicitud', () => {
 
   it('correcciones y reenvío', () => {
     expect(nextStatus('in_review', 'request_changes')).toBe('needs_changes');
+    expect(nextStatus('needs_changes', 'request_changes')).toBe('needs_changes');
     expect(nextStatus('needs_changes', 'submit')).toBe('submitted');
   });
 
