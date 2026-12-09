@@ -64,11 +64,32 @@ export interface VendedorGlobal {
   name?: string;
 }
 
+/** Tasa de un vendedor: fija, o con historial (cada tramo rige desde `from`, YYYY-MM-DD). */
+export type TasaVendedorConfig = number | Array<{ from: string; rate: number }>;
+
+/**
+ * Tasa vigente para la fecha del servicio. Con historial, gana el último tramo
+ * cuyo `from` sea <= fecha; antes del primer tramo rige la tasa por defecto.
+ */
+export function tasaVigente(config: TasaVendedorConfig | undefined, fechaServicio: unknown): number | undefined {
+  if (config == null) return undefined;
+  if (typeof config === 'number') return config;
+  const fecha = moment.utc(fechaServicio as any).format('YYYY-MM-DD');
+  let vigente: number | undefined;
+  for (const tramo of [...config].sort((a, b) => a.from.localeCompare(b.from))) {
+    if (tramo.from <= fecha) vigente = tramo.rate;
+  }
+  return vigente;
+}
+
 export function calcularComisionesVendedores(
   services: ServicesEntity[],
   vendedoresGlobales: VendedorGlobal[] = [],
-  tasasPorVendedor: Record<string, number> = {},
+  tasasPorVendedor: Record<string, TasaVendedorConfig> = {},
 ): ComisionVendedor[] {
+  // Comisión sin redondear por complex: con tasas por fecha, un periodo puede
+  // mezclar dos tasas y se suma servicio por servicio.
+  const comisionExacta = new Map<ComisionPorComplex, number>();
   const porVendedor = new Map<string, ComisionVendedor>();
   const idsGlobales = new Set(vendedoresGlobales.map((g) => String(g.vendorUserId)));
 
@@ -91,6 +112,7 @@ export function calcularComisionesVendedores(
     }
     complex.base += facturado;
     vendedor.base += facturado;
+    comisionExacta.set(complex, (comisionExacta.get(complex) ?? 0) + facturado * tasa);
   };
 
   // Vendedores globales (sin complex asignados): tasa sobre lo facturado de todos los complex.
@@ -122,7 +144,7 @@ export function calcularComisionesVendedores(
     // Tasa: la del complex si la tiene; si no, la del vendedor (config); si no, 10%.
     const tasa = community.vendorCommissionRate != null
       ? numero(community.vendorCommissionRate)
-      : (tasasPorVendedor[String(vendorId)] ?? TASA_COMISION_POR_DEFECTO);
+      : (tasaVigente(tasasPorVendedor[String(vendorId)], service.date) ?? TASA_COMISION_POR_DEFECTO);
 
     acumular(vendorId, community.vendorUser?.name ?? 'Vendedor', community, tasa, facturadoDelServicio(service));
   }
@@ -132,8 +154,11 @@ export function calcularComisionesVendedores(
   for (const vendedor of porVendedor.values()) {
     vendedor.comision = 0;
     for (const complex of vendedor.complexes) {
+      const exacta = comisionExacta.get(complex) ?? complex.base * complex.tasa;
+      // Tasa efectiva del periodo (si cambió a mitad, queda el promedio ponderado).
+      if (complex.base > 0) complex.tasa = Math.round((exacta / complex.base) * 10000) / 10000;
       complex.base = redondear(complex.base);
-      complex.comision = redondear(complex.base * complex.tasa);
+      complex.comision = redondear(exacta);
       vendedor.comision += complex.comision;
     }
     vendedor.base = redondear(vendedor.base);

@@ -177,3 +177,33 @@ describe('tasa por vendedor (config)', () => {
   });
 });
 
+
+describe('tasa del vendedor con historial (Felix Estevez: 10% -> 20% desde 2026-12-08)', () => {
+  const historial = { '250': [{ from: '2026-09-07', rate: 0.10 }, { from: '2026-12-08', rate: 0.20 }] };
+  const com = { vendorUserId: '250', vendorNombre: 'Felix Estevez (Vendedor)', id: '51', nombre: 'Origin at Shingle Creek', desde: '2026-09-07' };
+
+  it('antes del cambio sigue al 10% (reportes pasados intactos)', () => {
+    const [v] = calcularComisionesVendedores([servicio({ fecha: '2026-12-07', precio: 100, comunidad: com })], [], historial);
+    expect(v.comision).toBe(10);
+  });
+
+  it('desde el 08/12 cobra 20%', () => {
+    const [v] = calcularComisionesVendedores([servicio({ fecha: '2026-12-08', precio: 100, comunidad: com })], [], historial);
+    expect(v.comision).toBe(20);
+    expect(v.complexes[0].tasa).toBe(0.2);
+  });
+
+  it('una semana que cruza el cambio suma cada servicio con su tasa', () => {
+    const [v] = calcularComisionesVendedores([
+      servicio({ fecha: '2026-12-07', precio: 100, comunidad: com }),
+      servicio({ fecha: '2026-12-09', precio: 100, comunidad: com }),
+    ], [], historial);
+    expect(v.comision).toBe(30);
+    expect(v.complexes[0].tasa).toBe(0.15);
+  });
+
+  it('la tasa propia del complex sigue mandando', () => {
+    const [v] = calcularComisionesVendedores([servicio({ fecha: '2026-12-09', precio: 100, comunidad: { ...com, tasa: 0.05 } })], [], historial);
+    expect(v.comision).toBe(5);
+  });
+});
