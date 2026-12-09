@@ -27,8 +27,8 @@ export class MeOnboardingController {
   }
 
   @Get('training/library')
-  library(@GetUser() user: UsersEntity, @Query() q: MeOnboardingQueryDto) {
-    return this.training.getLibrary(user, q.lang);
+  library(@GetUser() user: UsersEntity) {
+    return this.training.getLibrary(user);
   }
 
   @Post('training/:key/progress')
