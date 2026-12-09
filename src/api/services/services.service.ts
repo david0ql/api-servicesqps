@@ -1,5 +1,6 @@
 import { sanitizeStaffCreate, sanitizeStaffUpdate } from './staff-edit-guard.util';
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { shouldClearUserComment } from './user-comment.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Not, IsNull, In, Brackets } from 'typeorm';
 import moment from 'moment-timezone';
@@ -46,6 +47,8 @@ export interface ServicesDailyTrackingResponse {
 
 @Injectable()
 export class ServicesService {
+  private readonly logger = new Logger(ServicesService.name);
+
   constructor(
     @InjectRepository(ServicesEntity)
     private readonly servicesRepository: Repository<ServicesEntity>,
@@ -616,6 +619,7 @@ export class ServicesService {
         'communityId',
         'date',
         'typeId',
+        'userComment',
       ],
     });
 
@@ -668,6 +672,12 @@ export class ServicesService {
       ),
     );
     const isManualUnassignment = typeof updateServiceDto.userId !== 'undefined' && !updateServiceDto.userId;
+    // La nota de la cleaner (p. ej. el motivo por el que rechazó) es de la
+    // asignación anterior: al reasignar o desasignar no debe verla la nueva.
+    const clearUserComment = shouldClearUserComment(isNewAssignment, isManualUnassignment, existingService.userComment);
+    if (clearUserComment) {
+      this.logger.log(`Servicio ${id}: se borra la nota de la cleaner anterior (${existingService.userId ?? '-'}) al reasignar: "${String(existingService.userComment).slice(0, 200)}"`);
+    }
 
     const bloquearHora = edicionInvolucraHora(updateServiceDto) && await this.debeBloquearHora(
       updateServiceDto.communityId ?? existingService.communityId,
@@ -694,6 +704,7 @@ export class ServicesService {
             assignmentExpiredAt: null,
           }
         : {}),
+      ...(clearUserComment ? { userComment: null } : {}),
       ...(isManualUnassignment
         ? {
             assignedAt: null,
