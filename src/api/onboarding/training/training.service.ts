@@ -149,20 +149,28 @@ export class TrainingService implements OnApplicationBootstrap {
    * repasarlos, sin depender del estado del onboarding ni bloquear nada.
    */
   async getLibrary(user: UsersEntity, requestedLang?: string) {
-    const language = await this.userLanguage(user.id, requestedLang);
+    // Idioma por defecto: el que eligió en su solicitud (no el del teléfono); si no hay, español.
+    const app = await this.applications.findOne({ where: { userId: user.id }, select: ['id', 'language'], order: { id: 'DESC' } });
+    const defaultLanguage: 'es' | 'en' = app?.language === 'en' ? 'en' : 'es';
+    const language: 'es' | 'en' = requestedLang === 'en' || requestedLang === 'es' ? requestedLang : defaultLanguage;
     const [config, progress] = await Promise.all([
       this.training.find({ order: { order: 'ASC', key: 'ASC' } }),
       this.progress.find({ where: { userId: user.id } }),
     ]);
-    return config
+    const videos = config
       .map((c) => ({
         key: c.key,
         title: language === 'en' ? c.titleEn : c.titleEs,
         videoUrl: (language === 'en' ? c.videoUrlEn || c.videoUrlEs : c.videoUrlEs || c.videoUrlEn) || null,
+        titleEs: c.titleEs,
+        titleEn: c.titleEn,
+        videoUrlEs: c.videoUrlEs || c.videoUrlEn || null,
+        videoUrlEn: c.videoUrlEn || c.videoUrlEs || null,
         durationSec: c.durationSec ?? null,
         completedAt: progress.find((x) => x.trainingKey === c.key)?.completedAt ?? null,
       }))
       .filter((v) => !!v.videoUrl);
+    return { defaultLanguage, videos };
   }
 
   private async loadTraining(key: string) {
