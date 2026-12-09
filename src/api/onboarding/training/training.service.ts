@@ -144,6 +144,27 @@ export class TrainingService implements OnApplicationBootstrap {
     return { pendingLegal, training, trainingComplete, onboardingStatus };
   }
 
+  /**
+   * Biblioteca permanente de videos (perfil de la app): siempre disponible para
+   * repasarlos, sin depender del estado del onboarding ni bloquear nada.
+   */
+  async getLibrary(user: UsersEntity, requestedLang?: string) {
+    const language = await this.userLanguage(user.id, requestedLang);
+    const [config, progress] = await Promise.all([
+      this.training.find({ order: { order: 'ASC', key: 'ASC' } }),
+      this.progress.find({ where: { userId: user.id } }),
+    ]);
+    return config
+      .map((c) => ({
+        key: c.key,
+        title: language === 'en' ? c.titleEn : c.titleEs,
+        videoUrl: (language === 'en' ? c.videoUrlEn || c.videoUrlEs : c.videoUrlEs || c.videoUrlEn) || null,
+        durationSec: c.durationSec ?? null,
+        completedAt: progress.find((x) => x.trainingKey === c.key)?.completedAt ?? null,
+      }))
+      .filter((v) => !!v.videoUrl);
+  }
+
   private async loadTraining(key: string) {
     const config = await this.training.findOne({ where: { key } });
     if (!config) throw new NotFoundException('Training not found');
