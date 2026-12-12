@@ -38,13 +38,15 @@ export class ApplicantTokenService {
     );
   }
 
+  /** `allowExpired`: la firma sigue siendo obligatoria; solo sirve para saber si la solicitud aún existe. */
   /** Devuelve el applicationId o null si el token no es un token de aspirante válido. */
-  verify(token: string): string | null {
+  verify(token: string, opts: { allowExpired?: boolean } = {}): string | null {
     try {
       const payload = this.jwt().verify<ApplicantTokenPayload>(token, {
         audience: APPLICANT_AUDIENCE,
         issuer: APPLICANT_ISSUER,
         algorithms: ['HS256'],
+        ignoreExpiration: !!opts.allowExpired,
       });
       if (payload?.typ !== 'applicant' || !payload.sub || !/^\d+$/.test(String(payload.sub))) return null;
       return String(payload.sub);
