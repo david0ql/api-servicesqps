@@ -4,6 +4,14 @@ import { Repository } from 'typeorm';
 
 import { CleanerApplicationsEntity } from '../../../entities/cleaner_applications.entity';
 import { ApplicantTokenService } from './applicant-token.service';
+import { ApplicationStatus, OPEN_STATUSES } from '../onboarding.constants';
+
+/**
+ * La solicitud de este navegador ya no existe (la eliminaron) o ya no se puede
+ * retomar. La web cierra esa sesión vieja y deja empezar de cero; antes pedía un
+ * código por SMS que nunca iba a llegar.
+ */
+const gone = () => new UnauthorizedException({ statusCode: 401, code: 'APPLICATION_GONE', message: 'Application not found' });
 
 /**
  * Guard de las rutas /onboarding/me/*: exige el JWT de aspirante
@@ -24,10 +32,18 @@ export class ApplicantAuthGuard implements CanActivate {
     const header = String(req.headers?.authorization ?? '');
     const match = /^Bearer\s+(.+)$/i.exec(header);
     if (!match) throw new UnauthorizedException('Applicant token required');
-    const applicationId = this.tokens.verify(match[1].trim());
-    if (!applicationId) throw new UnauthorizedException('Invalid applicant token');
+    const token = match[1].trim();
+    const applicationId = this.tokens.verify(token);
+    if (!applicationId) {
+      const expiredId = this.tokens.verify(token, { allowExpired: true });
+      if (expiredId) {
+        const old = await this.applications.findOne({ where: { id: expiredId } });
+        if (!old || !OPEN_STATUSES.includes(old.status as ApplicationStatus)) throw gone();
+      }
+      throw new UnauthorizedException('Invalid applicant token');
+    }
     const application = await this.applications.findOne({ where: { id: applicationId } });
-    if (!application || application.status === 'purged') throw new UnauthorizedException('Application not found');
+    if (!application || application.status === 'purged') throw gone();
     req.applicant = application;
     return true;
   }
