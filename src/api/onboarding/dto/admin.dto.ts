@@ -59,6 +59,12 @@ export class ApproveApplicationDto {
   @MaxLength(1000)
   notes?: string;
 
+  @ApiPropertyOptional({ description: 'Mensaje de bienvenida al inicio del SMS. Ausente = el automático; vacío = sin mensaje.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  welcome?: string;
+
   @ApiPropertyOptional({ enum: ['ios', 'android'], description: 'Android: no gasta código de Apple y queda pendiente de Google Play' })
   @IsOptional()
   @IsIn(['ios', 'android'])
