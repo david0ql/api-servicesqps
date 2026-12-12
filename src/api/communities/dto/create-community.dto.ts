@@ -123,6 +123,20 @@ export class CreateCommunityDto {
     @MaxLength(120)
     buildingCode?: string | null;
 
+    @ApiProperty({ description: 'Nombre de la red Wi-Fi del complex', example: 'Complex Guest', required: false, nullable: true })
+    @IsOptional()
+    @ValidateIf((_, value) => value !== null)
+    @IsString()
+    @MaxLength(120)
+    wifiName?: string | null;
+
+    @ApiProperty({ description: 'Contraseña del Wi-Fi del complex', required: false, nullable: true })
+    @IsOptional()
+    @ValidateIf((_, value) => value !== null)
+    @IsString()
+    @MaxLength(120)
+    wifiPassword?: string | null;
+
     @ApiProperty({ description: 'Mostrar los contactos del complex en la app del cleaner', example: false, required: false, default: false })
     @IsOptional()
     @IsBoolean()

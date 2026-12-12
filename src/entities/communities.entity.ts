@@ -93,6 +93,13 @@ export class CommunitiesEntity {
   @Column("varchar", { name: "building_code", length: 120, nullable: true })
   buildingCode: string | null;
 
+  /** Wi-Fi del complex: la app se lo muestra a la cleaner al iniciar (llegar). Mismas reglas que las claves. */
+  @Column("varchar", { name: "wifi_name", length: 120, nullable: true })
+  wifiName: string | null;
+
+  @Column("varchar", { name: "wifi_password", length: 120, nullable: true })
+  wifiPassword: string | null;
+
   // Si esta activo, managers (rol 3) y supervisores (rol 6) no pueden elegir
   // hora al crear/editar servicios: el servicio queda siempre a las 00:00.
   @Column("boolean", { name: "lock_schedule_for_staff", default: false })
