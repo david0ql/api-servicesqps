@@ -18,6 +18,7 @@ import { PageMetaDto } from '../../dto/page-meta.dto';
 import { SearchDto } from '../../dto/search.dto';
 import { CreateNewsDto } from './dto/create-news.dto';
 import { UpdateNewsDto } from './dto/update-news.dto';
+import { newsReplyUrl } from './news-reply-link.util';
 
 /** Roles que administran Last News: super admin ('1') y, si existe, '9'. */
 export const NEWS_ADMIN_ROLE_IDS = new Set<string>(['1', '9']);
@@ -25,8 +26,19 @@ export const NEWS_ADMIN_ROLE_IDS = new Set<string>(['1', '9']);
 const PUSH_BODY_MAX_LENGTH = 140;
 const SMS_BODY_MAX_LENGTH = 300;
 
-export const newsSmsText = (news: Pick<NewsEntity, 'title' | 'body'>) =>
-  `QPS News: ${news.title.trim()}\n${truncate(news.body.replace(/\s+/g, ' ').trim(), SMS_BODY_MAX_LENGTH)}\nOpen the app to read it.`;
+/** Cleaners (4) y QA (7) reciben los textos fijos en español; managers y demás, en inglés. */
+export const speaksSpanish = (roleId?: string | null) => ['4', '7'].includes(String(roleId ?? ''));
+
+export const newsSmsText = (
+  news: Pick<NewsEntity, 'title' | 'body'>,
+  to: { replyUrl?: string | null; roleId?: string | null } = {},
+) => {
+  const es = speaksSpanish(to.roleId);
+  const tail = to.replyUrl
+    ? `${es ? 'Lee y responde aquí' : 'Read and reply here'}: ${to.replyUrl}`
+    : es ? 'Ábrela en la app.' : 'Open the app to read it.';
+  return `QPS News: ${news.title.trim()}\n${truncate(news.body.replace(/\s+/g, ' ').trim(), SMS_BODY_MAX_LENGTH)}\n${tail}`;
+};
 
 export interface NewsForUser {
   id: string;
@@ -36,6 +48,8 @@ export interface NewsForUser {
   publishedAt: Date | null;
   read: boolean;
   acceptedAt: Date | null;
+  /** Página personal para responder (la app la abre con "Responder"). */
+  replyUrl?: string | null;
 }
 
 type CurrentUser = Pick<UsersEntity, 'id' | 'roleId'>;
@@ -244,7 +258,7 @@ export class NewsService {
     const readsByNews = await this.readsByNewsId(currentUser.id, items.map((item) => item.id));
 
     return new PageDto(
-      items.map((item) => this.toUserNews(item, readsByNews.get(item.id) ?? null)),
+      items.map((item) => this.toUserNews(item, readsByNews.get(item.id) ?? null, currentUser.id)),
       new PageMetaDto({ totalCount, pageOptionsDto }),
     );
   }
@@ -263,7 +277,7 @@ export class NewsService {
       .addOrderBy('news.id', 'ASC')
       .getMany();
 
-    return items.map((item) => this.toUserNews(item, null));
+    return items.map((item) => this.toUserNews(item, null, currentUser.id));
   }
 
   async accept(id: string, currentUser: CurrentUser) {
@@ -345,7 +359,7 @@ export class NewsService {
     return map;
   }
 
-  private toUserNews(news: NewsEntity, acceptedAt: Date | null): NewsForUser {
+  private toUserNews(news: NewsEntity, acceptedAt: Date | null, userId: string): NewsForUser {
     return {
       id: news.id,
       title: news.title,
@@ -354,6 +368,7 @@ export class NewsService {
       publishedAt: news.publishedAt,
       read: Boolean(acceptedAt),
       acceptedAt,
+      replyUrl: newsReplyUrl(news.id, userId),
     };
   }
 
@@ -395,7 +410,13 @@ export class NewsService {
         void this.pushNotificationsService.sendNotification({
           title: news.title,
           body: newsSmsText(news),
-          tokensNotification: { tokens: [], users: smsUsers as any },
+          tokensNotification: {
+            tokens: [],
+            users: smsUsers.map((user) => ({
+              ...user,
+              smsBody: newsSmsText(news, { replyUrl: newsReplyUrl(news.id, user.id), roleId: user.roleId }),
+            })) as any,
+          },
         }).catch((error) => this.logger.error(`Error sending news SMS for news ${news.id}`, error as any));
       }
 

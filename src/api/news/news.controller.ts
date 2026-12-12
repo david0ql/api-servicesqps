@@ -33,6 +33,8 @@ import { NewsEntity } from '../../entities/news.entity';
 import { CreateNewsDto } from './dto/create-news.dto';
 import { UpdateNewsDto } from './dto/update-news.dto';
 import { isNewsAdmin, NewsService } from './news.service';
+import { NewsRepliesService } from './news-replies.service';
+import { NewsReplyDto } from './news-reply.controller';
 import { SkipApproval } from '../../decorators/skip-approval.decorator';
 
 const MAX_IMAGE_SIZE = 15 * 1024 * 1024;
@@ -53,7 +55,20 @@ const isHeicFile = (file: Pick<Express.Multer.File, 'mimetype' | 'originalname'>
 export class NewsController {
   private readonly logger = new Logger(NewsController.name);
 
-  constructor(private readonly newsService: NewsService) { }
+  constructor(
+    private readonly newsService: NewsService,
+    private readonly repliesService: NewsRepliesService,
+  ) { }
+
+  /** Agrega a cada noticia cuántas respuestas tiene y cuántas faltan por leer. */
+  private async withReplyCounts(page: PageDto<NewsEntity>): Promise<PageDto<NewsEntity>> {
+    const counts = await this.repliesService.counts(page.data.map((n) => String(n.id)));
+    page.data.forEach((n) => Object.assign(n, {
+      repliesCount: counts.get(String(n.id))?.total ?? 0,
+      repliesUnread: counts.get(String(n.id))?.unread ?? 0,
+    }));
+    return page;
+  }
 
   // ---------------------------------------------------------------- App
 
@@ -82,8 +97,8 @@ export class NewsController {
   @Get('admin')
   @ApiPaginatedResponse(NewsEntity)
   @UseGuards(AuthGuard('jwt'))
-  findAllAdmin(@Query() pageOptionsDto: PageOptionsDto, @Request() req: any): Promise<PageDto<NewsEntity>> {
-    return this.newsService.findAllAdmin(pageOptionsDto, req.user.user);
+  async findAllAdmin(@Query() pageOptionsDto: PageOptionsDto, @Request() req: any): Promise<PageDto<NewsEntity>> {
+    return this.withReplyCounts(await this.newsService.findAllAdmin(pageOptionsDto, req.user.user));
   }
 
   // Lectura via POST: sin aprobacion.
@@ -91,8 +106,24 @@ export class NewsController {
   @Post('search')
   @ApiPaginatedResponse(NewsEntity)
   @UseGuards(AuthGuard('jwt'))
-  search(@Query() pageOptionsDto: PageOptionsDto, @Body() searchDto: SearchDto, @Request() req: any): Promise<PageDto<NewsEntity>> {
-    return this.newsService.searchAdmin(searchDto, pageOptionsDto, req.user.user);
+  async search(@Query() pageOptionsDto: PageOptionsDto, @Body() searchDto: SearchDto, @Request() req: any): Promise<PageDto<NewsEntity>> {
+    return this.withReplyCounts(await this.newsService.searchAdmin(searchDto, pageOptionsDto, req.user.user));
+  }
+
+  @Get(':id/replies')
+  @UseGuards(AuthGuard('jwt'))
+  replies(@Param('id') id: string, @Request() req: any) {
+    this.newsService.assertAdmin(req.user.user);
+    return this.repliesService.threads(id);
+  }
+
+  // Responder es comunicación, no un cambio de datos: sin aprobación.
+  @SkipApproval()
+  @Post(':id/replies/:userId')
+  @UseGuards(AuthGuard('jwt'))
+  replyToUser(@Param('id') id: string, @Param('userId') userId: string, @Body() dto: NewsReplyDto, @Request() req: any) {
+    this.newsService.assertAdmin(req.user.user);
+    return this.repliesService.replyFromOffice(id, userId, dto.message, req.user.user);
   }
 
   // Subir la imagen no publica nada; crear/editar la noticia si pasa por aprobacion.

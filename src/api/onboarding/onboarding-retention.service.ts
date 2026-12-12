@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, LessThan, Repository } from 'typeorm';
@@ -7,7 +7,9 @@ import envVars from '../../config/env';
 import { CleanerApplicationsEntity } from '../../entities/cleaner_applications.entity';
 import { OnboardingFilesEntity } from '../../entities/onboarding_files.entity';
 import { OnboardingOtpsEntity } from '../../entities/onboarding_otps.entity';
-import { OnboardingAuditService } from './onboarding-audit.service';
+import { UsersEntity } from '../../entities/users.entity';
+import { ROLE_CLEANER } from '../../constants/roles';
+import { OnboardingAuditService, RequestMeta } from './onboarding-audit.service';
 import { SecureFileStorageService } from './storage/secure-file-storage.service';
 import { canTransition } from './status-machine';
 import { ApplicationStatus } from './onboarding.constants';
@@ -34,6 +36,8 @@ export class OnboardingRetentionService {
     private readonly otps: Repository<OnboardingOtpsEntity>,
     private readonly storage: SecureFileStorageService,
     private readonly audit: OnboardingAuditService,
+    @InjectRepository(UsersEntity)
+    private readonly users: Repository<UsersEntity>,
   ) { }
 
   @Cron(CronExpression.EVERY_DAY_AT_3AM, { name: 'onboarding-retention', timeZone: 'America/New_York' })
@@ -70,10 +74,56 @@ export class OnboardingRetentionService {
     return count;
   }
 
+  /**
+   * Eliminar desde la web (super admin): pruebas, rechazados o abandonados.
+   * Borra datos y archivos y la saca de la lista. Si ya tenía usuario, también
+   * lo borra para que la persona pueda registrarse de cero, pero solo si nunca
+   * trabajó: con servicios o chats hay historial, pagos e impuestos detrás.
+   * Como en la purga, quedan el historial y los documentos legales firmados.
+   */
+  async deleteByAdmin(id: string, actor: Pick<UsersEntity, 'id'>, meta: RequestMeta) {
+    const app = /^\d+$/.test(String(id)) ? await this.applications.findOne({ where: { id } }) : null;
+    if (!app || app.status === 'purged') throw new NotFoundException('Application not found');
+
+    const user = app.userId ? await this.users.findOne({ where: { id: app.userId } }) : null;
+    if (user) {
+      if (String(user.roleId) !== ROLE_CLEANER || (await this.hasActivity(user.id))) {
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'USER_HAS_ACTIVITY',
+          message: 'No se puede eliminar: esta persona ya tiene servicios o mensajes en el sistema. Desactívala desde Usuarios.',
+        });
+      }
+      await this.users.delete({ id: user.id });
+      if (user.profilePhotoPath) await this.storage.remove(user.profilePhotoPath).catch(() => undefined);
+    }
+    await this.purgeApplication(app.id, new Date(), true);
+    if (app.userId) await this.applications.update({ id: app.id }, { userId: null });
+    await this.audit.log({
+      applicationId: app.id,
+      actorType: 'admin',
+      actorUserId: actor.id,
+      action: 'deleted',
+      detail: { previousStatus: app.status, deletedUserId: user?.id ?? null },
+      meta,
+    });
+    return { id: app.id, deleted: true, userDeleted: !!user };
+  }
+
+  private async hasActivity(userId: string): Promise<boolean> {
+    const [row] = await this.users.query(
+      `SELECT EXISTS(SELECT 1 FROM services WHERE user_id = ? OR qa_user_id = ?)
+        OR EXISTS(SELECT 1 FROM recurring_services WHERE user_id = ?)
+        OR EXISTS(SELECT 1 FROM service_chat_messages WHERE user_id = ?) AS used`,
+      [userId, userId, userId, userId],
+    );
+    return Number(row?.used) === 1;
+  }
+
   /** Borra datos sensibles y archivos; deja nombre, fechas y estado. */
-  async purgeApplication(id: string, now = new Date()) {
+  async purgeApplication(id: string, now = new Date(), force = false) {
     const app = await this.applications.findOne({ where: { id } });
-    if (!app || !canTransition(app.status as ApplicationStatus, 'purge')) return;
+    if (!app || (!force && !canTransition(app.status as ApplicationStatus, 'purge'))) return;
     const files = await this.files.find({ where: { applicationId: id } });
     for (const f of files) await this.storage.remove(f.storagePath);
     if (files.length) await this.files.update({ id: In(files.map((f) => f.id)) }, { deletedAt: now });
