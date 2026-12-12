@@ -169,6 +169,8 @@ export class OnboardingAdminService {
       devicePlatform: app.devicePlatform ?? null,
       /** Lo que eligió la cleaner o, si no, el navegador con que se registró; el admin lo confirma. */
       detectedPlatform: app.devicePlatform ?? detectPlatform(app.submitUserAgent ?? app.startUserAgent),
+      /** Celular desde el que llenó el registro: si no coincide con el que marcó, la web avisa. */
+      browserPlatform: detectPlatform(app.submitUserAgent ?? app.startUserAgent),
       androidAccess: app.androidAccess ?? null,
       androidAddedAt: app.androidAddedAt ?? null,
       androidDownloadUrl: app.androidDownloadUrl ?? (app.androidAccess === 'pending' ? await this.suggestedAndroidUrl() : null),
