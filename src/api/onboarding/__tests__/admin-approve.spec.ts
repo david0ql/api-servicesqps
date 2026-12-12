@@ -233,3 +233,17 @@ describe('cleaner con Android', () => {
     expect(detectPlatform('Mozilla/5.0 (Windows NT 10.0)')).toBeNull();
   });
 });
+
+describe('mensaje de bienvenida en el SMS de aprobación', () => {
+  const smsWith = async (dto: any) => {
+    const { service, notify } = build();
+    await service.approve('5', dto, superAdmin, meta);
+    return notify.sendInBackground.mock.calls[0][1] as string;
+  };
+  it('sale el automático, el que escriba el admin, o ninguno si lo borra', async () => {
+    expect(await smsWith({})).toMatch(/^¡Bienvenida a la familia QPS!/);
+    expect(await smsWith({ platform: 'android' })).toMatch(/^¡Bienvenida a la familia QPS!/);
+    expect(await smsWith({ welcome: 'Hola Ana' })).toMatch(/^Hola Ana\n\nQPS:/);
+    expect(await smsWith({ welcome: '' })).toMatch(/^QPS:/);
+  });
+});

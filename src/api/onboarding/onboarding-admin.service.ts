@@ -22,7 +22,7 @@ import {
 import { LegalSignatureLookup } from './legal/legal-lookup';
 import { OnboardingAuditService, RequestMeta } from './onboarding-audit.service';
 import { OnboardingNotifyService } from './onboarding-notify.service';
-import { lang, msgAndroidReady, msgApproved, msgApprovedAndroid, msgInReview, msgNeedsChanges, msgRejected } from './onboarding-messages';
+import { lang, msgAndroidReady, msgApproved, msgApprovedAndroid, msgInReview, msgNeedsChanges, msgRejected, withWelcome } from './onboarding-messages';
 import { OnboardingService } from './onboarding.service';
 import { ApplicationAction, nextStatus } from './status-machine';
 import { SecureFileStorageService } from './storage/secure-file-storage.service';
@@ -255,7 +255,7 @@ export class OnboardingAdminService {
     return this.detail(app.id, actor);
   }
 
-  async approve(id: string, dto: { username?: string; notes?: string; platform?: 'ios' | 'android' }, actor: UsersEntity, meta: RequestMeta) {
+  async approve(id: string, dto: { username?: string; notes?: string; platform?: 'ios' | 'android'; welcome?: string }, actor: UsersEntity, meta: RequestMeta) {
     const app = await this.load(id);
     const to = this.transition(app, 'approve');
     if (app.userId) throw new ConflictException({ statusCode: 409, code: 'ALREADY_LINKED', message: 'Application already has a user' });
@@ -271,6 +271,7 @@ export class OnboardingAdminService {
     if (taken) throw new ConflictException({ statusCode: 409, code: 'USERNAME_TAKEN', message: 'Username already in use' });
 
     const isAndroid = dto?.platform === 'android';
+    const welcome = dto?.welcome === undefined ? undefined : sanitizeText(dto.welcome, 300) ?? '';
     const tempPassword = generateTempPassword();
     const fullName = [app.firstName, app.lastName].filter(Boolean).join(' ').slice(0, 45) || username.slice(0, 45);
     const user = await this.users.save(
@@ -317,7 +318,7 @@ export class OnboardingAdminService {
     // (uno por cleaner) y, si está configurado, el link de Android.
     // Android: no se gasta código de Apple; el link sale con "Usuaria agregada".
     if (isAndroid) {
-      this.notify.sendInBackground(app.phone, msgApprovedAndroid(lang(app.language), username, tempPassword), 'approved');
+      this.notify.sendInBackground(app.phone, withWelcome(lang(app.language), msgApprovedAndroid(lang(app.language), username, tempPassword), welcome), 'approved');
       return {
         application: await this.detail(app.id, actor),
         user: { id: user.id, username, name: fullName },
@@ -333,7 +334,7 @@ export class OnboardingAdminService {
     }
     const iosUrl = iosDownload?.url ?? (envVars.ONBOARDING_APP_DOWNLOAD_URL || null);
     const androidUrl = process.env.ONBOARDING_ANDROID_DOWNLOAD_URL || null;
-    this.notify.sendInBackground(app.phone, msgApproved(lang(app.language), username, tempPassword, iosUrl, androidUrl), 'approved');
+    this.notify.sendInBackground(app.phone, withWelcome(lang(app.language), msgApproved(lang(app.language), username, tempPassword, iosUrl, androidUrl), welcome), 'approved');
 
     return {
       application: await this.detail(app.id, actor),

@@ -59,6 +59,17 @@ export const msgRejected = (l: Lang, reason?: string | null) => {
   return reason ? `${base} ${l === 'es' ? 'Motivo' : 'Reason'}: ${reason}` : base;
 };
 
+/** Bienvenida automática al aprobar (el admin la puede cambiar). La web muestra el mismo texto. */
+export const defaultWelcome = (l: Lang) =>
+  l === 'es'
+    ? '¡Bienvenida a la familia QPS! Nos alegra contar contigo y te deseamos mucho éxito en esta nueva etapa. 💙'
+    : "Welcome to the QPS family! We're happy to have you with us and wish you every success in this new stage. 💙";
+
+export const withWelcome = (l: Lang, message: string, welcome?: string | null) => {
+  const text = (welcome ?? defaultWelcome(l)).trim();
+  return text ? `${text}\n\n${message}` : message;
+};
+
 export const msgApproved = (
   l: Lang,
   username: string,
