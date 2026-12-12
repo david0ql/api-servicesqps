@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseArrayPipe, Post, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseArrayPipe, Post, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
@@ -18,6 +18,7 @@ import {
 } from './dto/admin.dto';
 import { OnboardingAdminService } from './onboarding-admin.service';
 import { requestMeta } from './onboarding-audit.service';
+import { OnboardingRetentionService } from './onboarding-retention.service';
 import { TrainingService } from './training/training.service';
 
 /**
@@ -33,6 +34,7 @@ export class OnboardingAdminController {
   constructor(
     private readonly admin: OnboardingAdminService,
     private readonly training: TrainingService,
+    private readonly retention: OnboardingRetentionService,
   ) { }
 
   @Get('applications')
@@ -81,6 +83,13 @@ export class OnboardingAdminController {
   @HttpCode(200)
   androidAdded(@Param('id') id: string, @Body() dto: AndroidAddedDto, @GetUser() user: UsersEntity, @Req() req: any) {
     return this.admin.androidAdded(id, dto.downloadUrl, user, requestMeta(req));
+  }
+
+  /** Elimina el registro (y el usuario, si nunca trabajó). Solo super admin. */
+  @Delete('applications/:id')
+  @SuperAdminOnly()
+  deleteApplication(@Param('id') id: string, @GetUser() user: UsersEntity, @Req() req: any) {
+    return this.retention.deleteByAdmin(id, user, requestMeta(req));
   }
 
   @Post('applications/:id/reject')

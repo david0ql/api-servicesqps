@@ -4,6 +4,9 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module';
 import { NewsController } from './news.controller';
 import { NewsService } from './news.service';
+import { NewsRepliesService } from './news-replies.service';
+import { NewsReplyController } from './news-reply.controller';
+import { NewsRepliesEntity } from '../../entities/news_replies.entity';
 import { NewsEntity } from '../../entities/news.entity';
 import { NewsReadsEntity } from '../../entities/news_reads.entity';
 import { UsersEntity } from '../../entities/users.entity';
@@ -13,9 +16,9 @@ import { NotificationsModule } from '../../push-notification/push-notification.m
   imports: [
     AuthModule,
     NotificationsModule,
-    TypeOrmModule.forFeature([NewsEntity, NewsReadsEntity, UsersEntity]),
+    TypeOrmModule.forFeature([NewsEntity, NewsReadsEntity, NewsRepliesEntity, UsersEntity]),
   ],
-  controllers: [NewsController],
-  providers: [NewsService],
+  controllers: [NewsController, NewsReplyController],
+  providers: [NewsService, NewsRepliesService],
 })
 export class NewsModule { }
