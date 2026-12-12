@@ -34,6 +34,9 @@ import { AdminListApplicationsDto } from './dto/admin.dto';
 /** Pasos sobre los que el revisor puede pedir correcciones. */
 const CHANGEABLE_STEPS = STEP_KEYS.filter((k) => k !== 'review' && k !== 'language');
 
+/** Ficha de la app en Google Play (solo abre para las cuentas agregadas). */
+const DEFAULT_ANDROID_URL = 'https://play.google.com/store/apps/details?id=com.nordikhat.servicesqps';
+
 export const detectPlatform = (userAgent?: string | null): 'ios' | 'android' | null => {
   if (/android/i.test(userAgent ?? '')) return 'android';
   if (/iphone|ipad|ipod/i.test(userAgent ?? '')) return 'ios';
@@ -382,10 +385,10 @@ export class OnboardingAdminService {
   }
 
   /** Último link de Google Play usado (o el de la configuración), para no volver a escribirlo. */
-  private async suggestedAndroidUrl(): Promise<string | null> {
+  private async suggestedAndroidUrl(): Promise<string> {
     if (process.env.ONBOARDING_ANDROID_DOWNLOAD_URL) return process.env.ONBOARDING_ANDROID_DOWNLOAD_URL;
     const last = await this.applications.findOne({ where: { androidAccess: 'added' }, order: { androidAddedAt: 'DESC' } });
-    return last?.androidDownloadUrl ?? null;
+    return last?.androidDownloadUrl ?? DEFAULT_ANDROID_URL;
   }
 
   auditLog(applicationId?: string) {
