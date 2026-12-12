@@ -93,6 +93,19 @@ export const msgApproved = (
   return lines.length ? `${text}\n\n${lines.join('\n\n')}` : text;
 };
 
+/** Aprobada con Android: todavía no hay link, lo mandamos cuando esté en Google Play. */
+export const msgApprovedAndroid = (l: Lang, username: string, tempPassword: string) =>
+  `${msgApproved(l, username, tempPassword)}\n\n${
+    l === 'es'
+      ? 'Tu teléfono es Android: estamos habilitando tu acceso y te enviaremos por aquí el link para descargar la app.'
+      : "You have an Android phone: we are enabling your access and will text you the link to download the app."
+  }`;
+
+export const msgAndroidReady = (l: Lang, username: string, url: string) =>
+  l === 'es'
+    ? `QPS: ya puedes descargar la app en tu Android: ${url}\n\nÁbrelo con tu cuenta de Google. Entra con tu usuario ${username} y la clave temporal que te enviamos.`
+    : `QPS: you can now download the app on your Android: ${url}\n\nOpen it with your Google account. Sign in with your username ${username} and the temporary password we sent you.`;
+
 /** Código de canje de un link de Apple (…/redeem?code=XXXX&ctx=apps). */
 export const redeemCodeOf = (url: string): string | null => {
   const m = /[?&]code=([A-Z0-9]+)/i.exec(url);

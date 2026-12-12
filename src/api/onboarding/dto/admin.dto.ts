@@ -58,6 +58,19 @@ export class ApproveApplicationDto {
   @IsString()
   @MaxLength(1000)
   notes?: string;
+
+  @ApiPropertyOptional({ enum: ['ios', 'android'], description: 'Android: no gasta código de Apple y queda pendiente de Google Play' })
+  @IsOptional()
+  @IsIn(['ios', 'android'])
+  platform?: 'ios' | 'android';
+}
+
+export class AndroidAddedDto {
+  @ApiProperty({ description: 'Link de Google Play que se le manda a la cleaner' })
+  @IsString()
+  @MaxLength(300)
+  @Matches(/^https:\/\/play\.google\.com\/[^\s<>"']+$/, { message: 'downloadUrl must be a https://play.google.com/ link' })
+  downloadUrl: string;
 }
 
 export class RejectApplicationDto {

@@ -22,7 +22,7 @@ import {
 import { LegalSignatureLookup } from './legal/legal-lookup';
 import { OnboardingAuditService, RequestMeta } from './onboarding-audit.service';
 import { OnboardingNotifyService } from './onboarding-notify.service';
-import { lang, msgApproved, msgInReview, msgNeedsChanges, msgRejected } from './onboarding-messages';
+import { lang, msgAndroidReady, msgApproved, msgApprovedAndroid, msgInReview, msgNeedsChanges, msgRejected } from './onboarding-messages';
 import { OnboardingService } from './onboarding.service';
 import { ApplicationAction, nextStatus } from './status-machine';
 import { SecureFileStorageService } from './storage/secure-file-storage.service';
@@ -33,6 +33,12 @@ import { AdminListApplicationsDto } from './dto/admin.dto';
 
 /** Pasos sobre los que el revisor puede pedir correcciones. */
 const CHANGEABLE_STEPS = STEP_KEYS.filter((k) => k !== 'review' && k !== 'language');
+
+export const detectPlatform = (userAgent?: string | null): 'ios' | 'android' | null => {
+  if (/android/i.test(userAgent ?? '')) return 'android';
+  if (/iphone|ipad|ipod/i.test(userAgent ?? '')) return 'ios';
+  return null;
+};
 
 @Injectable()
 export class OnboardingAdminService {
@@ -157,6 +163,12 @@ export class OnboardingAdminService {
       startIp: app.startIp,
       submitIp: app.submitIp,
       identityChecks,
+      devicePlatform: app.devicePlatform ?? null,
+      /** Lo que eligió la cleaner o, si no, el navegador con que se registró; el admin lo confirma. */
+      detectedPlatform: app.devicePlatform ?? detectPlatform(app.submitUserAgent ?? app.startUserAgent),
+      androidAccess: app.androidAccess ?? null,
+      androidAddedAt: app.androidAddedAt ?? null,
+      androidDownloadUrl: app.androidDownloadUrl ?? (app.androidAccess === 'pending' ? await this.suggestedAndroidUrl() : null),
     };
   }
 
@@ -238,7 +250,7 @@ export class OnboardingAdminService {
     return this.detail(app.id, actor);
   }
 
-  async approve(id: string, dto: { username?: string; notes?: string }, actor: UsersEntity, meta: RequestMeta) {
+  async approve(id: string, dto: { username?: string; notes?: string; platform?: 'ios' | 'android' }, actor: UsersEntity, meta: RequestMeta) {
     const app = await this.load(id);
     const to = this.transition(app, 'approve');
     if (app.userId) throw new ConflictException({ statusCode: 409, code: 'ALREADY_LINKED', message: 'Application already has a user' });
@@ -253,6 +265,7 @@ export class OnboardingAdminService {
       .getCount();
     if (taken) throw new ConflictException({ statusCode: 409, code: 'USERNAME_TAKEN', message: 'Username already in use' });
 
+    const isAndroid = dto?.platform === 'android';
     const tempPassword = generateTempPassword();
     const fullName = [app.firstName, app.lastName].filter(Boolean).join(' ').slice(0, 45) || username.slice(0, 45);
     const user = await this.users.save(
@@ -289,12 +302,24 @@ export class OnboardingAdminService {
         reviewerUserId: actor.id,
         reviewNotes: sanitizeText(dto?.notes, 1000),
         changeRequests: [],
+        devicePlatform: dto?.platform ?? app.devicePlatform ?? null,
+        androidAccess: isAndroid ? 'pending' : null,
       },
     );
     if (this.legal.linkSignaturesToUser) await this.legal.linkSignaturesToUser(app.id, user.id);
-    await this.audit.log({ applicationId: app.id, actorType: 'admin', actorUserId: actor.id, action: 'approved', detail: { userId: user.id, username }, meta });
+    await this.audit.log({ applicationId: app.id, actorType: 'admin', actorUserId: actor.id, action: 'approved', detail: { userId: user.id, username, ...(dto?.platform ? { platform: dto.platform } : {}) }, meta });
     // Link para instalar la app: iPhone con un código de Apple de un solo uso
     // (uno por cleaner) y, si está configurado, el link de Android.
+    // Android: no se gasta código de Apple; el link sale con "Usuaria agregada".
+    if (isAndroid) {
+      this.notify.sendInBackground(app.phone, msgApprovedAndroid(lang(app.language), username, tempPassword), 'approved');
+      return {
+        application: await this.detail(app.id, actor),
+        user: { id: user.id, username, name: fullName },
+        temporaryPassword: tempPassword,
+        download: { iosUrl: null, androidUrl: null, iosCodesRemaining: null, noCodesLeft: false, androidPending: true },
+      };
+    }
     let iosDownload: Awaited<ReturnType<AppDownloadCodesService['assign']>> = null;
     try {
       iosDownload = await this.downloadCodes.assign(app.id, user.id);
@@ -316,8 +341,51 @@ export class OnboardingAdminService {
         /** Códigos de iPhone que quedan (null si no se pudo consultar). */
         iosCodesRemaining: iosDownload?.remaining ?? null,
         noCodesLeft: !iosDownload,
+        androidPending: false,
       },
     };
+  }
+
+  private assertApproved(app: CleanerApplicationsEntity) {
+    if (app.status !== 'approved' || !app.userId) {
+      throw new ConflictException({ statusCode: 409, code: 'NOT_APPROVED', message: 'Application is not approved' });
+    }
+  }
+
+  async androidPending(id: string, actor: UsersEntity, meta: RequestMeta) {
+    const app = await this.load(id);
+    this.assertApproved(app);
+    if (!app.androidAccess) {
+      await this.applications.update({ id: app.id }, { devicePlatform: 'android', androidAccess: 'pending' });
+      await this.audit.log({ applicationId: app.id, actorType: 'admin', actorUserId: actor.id, action: 'android_pending', meta });
+    }
+    return this.detail(app.id, actor);
+  }
+
+  async androidAdded(id: string, downloadUrl: string, actor: UsersEntity, meta: RequestMeta) {
+    const app = await this.load(id);
+    this.assertApproved(app);
+    if (app.androidAccess !== 'pending') {
+      throw new ConflictException({ statusCode: 409, code: 'ANDROID_NOT_PENDING', message: 'Android access is not pending' });
+    }
+    const user = await this.users.findOne({ where: { id: app.userId }, select: ['id', 'email'] });
+    // Condicionado a 'pending': un doble clic no manda dos SMS.
+    const updated = await this.applications.update(
+      { id: app.id, androidAccess: 'pending' },
+      { androidAccess: 'added', androidAddedAt: new Date(), androidDownloadUrl: downloadUrl },
+    );
+    if (updated?.affected !== 0) {
+      await this.audit.log({ applicationId: app.id, actorType: 'admin', actorUserId: actor.id, action: 'android_added', detail: { downloadUrl }, meta });
+      this.notify.sendInBackground(app.phone, msgAndroidReady(lang(app.language), user?.email ?? app.email ?? '', downloadUrl), 'android_ready');
+    }
+    return this.detail(app.id, actor);
+  }
+
+  /** Último link de Google Play usado (o el de la configuración), para no volver a escribirlo. */
+  private async suggestedAndroidUrl(): Promise<string | null> {
+    if (process.env.ONBOARDING_ANDROID_DOWNLOAD_URL) return process.env.ONBOARDING_ANDROID_DOWNLOAD_URL;
+    const last = await this.applications.findOne({ where: { androidAccess: 'added' }, order: { androidAddedAt: 'DESC' } });
+    return last?.androidDownloadUrl ?? null;
   }
 
   auditLog(applicationId?: string) {

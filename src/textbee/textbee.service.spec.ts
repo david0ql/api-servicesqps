@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { TextBeeService, SMS_RETRY_DELAYS_MS } from './textbee.service';
+import { TextBeeService, SMS_RETRY_DELAYS_MS, toSmsPhone } from './textbee.service';
 
 jest.mock('axios');
 jest.mock('../config/env', () => ({ __esModule: true, default: { TEXTBEE_API_KEY: 'k', TEXTBEE_DEVICE_ID: 'd' } }));
@@ -53,5 +53,17 @@ describe('TextBeeService', () => {
   it('rechaza números inválidos sin llamar al gateway', async () => {
     await expect(svc.sendSMS('abc', 'x')).resolves.toBe(false);
     expect(post).not.toHaveBeenCalled();
+  });
+});
+
+describe('toSmsPhone', () => {
+  it('agrega el 1 a los números de EE. UU. guardados sin él', () => {
+    expect(toSmsPhone('+3525550100'.replace('555', '642'))).toBe('+13526420100');
+    expect(toSmsPhone('4076420100')).toBe('+14076420100');
+    expect(toSmsPhone('14076420100')).toBe('+14076420100');
+  });
+  it('no toca los que ya están bien ni los de otro país', () => {
+    expect(toSmsPhone('+14076420100')).toBe('+14076420100');
+    expect(toSmsPhone('+573001234567')).toBe('+573001234567');
   });
 });

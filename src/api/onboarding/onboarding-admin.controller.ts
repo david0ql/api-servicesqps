@@ -9,7 +9,7 @@ import { OnboardingAdminGuard, SuperAdminOnly } from './auth/onboarding-admin.gu
 import { OnboardingEnabledGuard } from './auth/onboarding-enabled.guard';
 import {
   AdminListApplicationsDto,
-  ApproveApplicationDto,
+  AndroidAddedDto, ApproveApplicationDto,
   AuditQueryDto,
   RejectApplicationDto,
   RequestChangesDto,
@@ -67,6 +67,20 @@ export class OnboardingAdminController {
   @HttpCode(200)
   approve(@Param('id') id: string, @Body() dto: ApproveApplicationDto, @GetUser() user: UsersEntity, @Req() req: any) {
     return this.admin.approve(id, dto, user, requestMeta(req));
+  }
+
+  /** La aprobada usa Android y aún no está en Google Play (no envía SMS). */
+  @Post('applications/:id/android-pending')
+  @HttpCode(200)
+  androidPending(@Param('id') id: string, @GetUser() user: UsersEntity, @Req() req: any) {
+    return this.admin.androidPending(id, user, requestMeta(req));
+  }
+
+  /** "Usuaria agregada" en Google Play: le manda el link por SMS. */
+  @Post('applications/:id/android-added')
+  @HttpCode(200)
+  androidAdded(@Param('id') id: string, @Body() dto: AndroidAddedDto, @GetUser() user: UsersEntity, @Req() req: any) {
+    return this.admin.androidAdded(id, dto.downloadUrl, user, requestMeta(req));
   }
 
   @Post('applications/:id/reject')

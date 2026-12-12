@@ -318,7 +318,18 @@ export class NewsService {
       }
     }));
 
+    // Un usuario nuevo no recibe noticias de antes de que existiera su cuenta
+    // (ej. Thanksgiving), salvo que lo hayan elegido a él explícitamente.
+    query.andWhere(new Brackets((qb) => {
+      qb.where(`news.publishedAt >= ${this.userCreatedAtSubquery()}`, { newsUserId: currentUser.id })
+        .orWhere('news.audienceUsers LIKE :ownUserLike', { ownUserLike: `%"id":"${currentUser.id}"%` });
+    }));
+
     return query;
+  }
+
+  private userCreatedAtSubquery(): string {
+    return '(SELECT nu.created_at FROM users nu WHERE nu.id = :newsUserId)';
   }
 
   private async readsByNewsId(userId: string, newsIds: string[]) {
