@@ -128,7 +128,7 @@ describe('buildApprovalSummary', () => {
       path: '/services',
       body: { date: '2026-11-20', unitNumber: '204', communityId: '3' },
       target: { communityName: 'Comunidad X' },
-    })).toBe('crear servicio (Comunidad X, 2026-11-20, unidad 204)');
+    })).toBe('crear servicio (Comunidad X, 11/20/2026, unidad 204)');
   });
 
   it('editar servicio lista los campos cambiados', () => {
@@ -137,7 +137,7 @@ describe('buildApprovalSummary', () => {
       path: '/services/123',
       body: { date: '2026-11-21', userId: '8' },
       target: { community: { communityName: 'Comunidad X' }, date: '2026-11-20', unitNumber: '204' },
-    })).toBe('editar servicio #123 (Comunidad X, 2026-11-20, unidad 204) - cambia: fecha, cleaner');
+    })).toBe('editar servicio #123 (Comunidad X, 11/20/2026, unidad 204) - cambia: fecha, cleaner');
   });
 
   it('eliminar usuario', () => {
@@ -154,7 +154,7 @@ describe('buildApprovalSummary', () => {
       path: '/services/community/3/range',
       query: { startDate: '2026-11-01', endDate: '2026-11-30' },
       target: { communityName: 'Comunidad X' },
-    })).toBe('eliminar servicios de la comunidad Comunidad X del 2026-11-01 al 2026-11-30');
+    })).toBe('eliminar servicios de la comunidad Comunidad X del 11/01/2026 al 11/30/2026');
   });
 
   it('serie recurrente nueva', () => {

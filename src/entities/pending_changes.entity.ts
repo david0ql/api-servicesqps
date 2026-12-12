@@ -9,6 +9,7 @@ import {
   UpdateDateColumn,
 } from "typeorm";
 import { UsersEntity } from "./users.entity";
+import { jsonTransformer } from "./json.transformer";
 
 export type PendingChangeStatus =
   | 'pending'
@@ -43,7 +44,9 @@ export class PendingChangesEntity {
   @Column("varchar", { name: "url", length: 1000 })
   url: string;
 
-  @Column("json", { name: "body", nullable: true })
+  /** longtext y no json: en MariaDB json ES longtext, TypeORM los ve distintos y con synchronize
+   *  borraba y recreaba la columna (con sus datos) en cada arranque. */
+  @Column("longtext", { name: "body", nullable: true, transformer: jsonTransformer })
   body: unknown;
 
   @Column("bigint", { name: "user_id", unsigned: true })
