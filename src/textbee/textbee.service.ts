@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import axios from 'axios';
 import envVars from '../config/env';
+import { normalizeUsPhone } from '../api/onboarding/validators/us-validators';
 
 /** Espacio mínimo entre envíos y esperas ante 429/5xx. El gateway de TextBee
  *  limita la frecuencia: cuando el cron semanal crea muchos servicios a la vez,
@@ -22,6 +23,13 @@ export const retryAfterMs = (error: any, fallback: number): number => {
     const secs = Number(raw);
     return Number.isFinite(secs) && secs > 0 ? Math.min(secs * 1000, 60000) : fallback;
 };
+
+/**
+ * Número en E.164. Los de EE. UU. guardados sin el 1 ("+3525550100" o
+ * "3525550100") salían hacia otro país (+352 es Luxemburgo) y se perdían.
+ */
+export const toSmsPhone = (phone: string): string =>
+    normalizeUsPhone(phone) ?? (phone.startsWith('+') ? phone : `+${phone}`);
 
 @Injectable()
 export class TextBeeService {
@@ -70,7 +78,7 @@ export class TextBeeService {
             }
 
             // Ensure phone number starts with +
-            const formattedPhone = phoneNumber.startsWith('+') ? phoneNumber : `+${phoneNumber}`;
+            const formattedPhone = toSmsPhone(phoneNumber);
 
             const url = `${this.apiUrl}/${this.deviceId}/send-sms`;
             

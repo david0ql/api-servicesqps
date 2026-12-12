@@ -65,6 +65,21 @@ export class CleanerApplicationsEntity {
   @Column('bigint', { name: 'user_id', unsigned: true, nullable: true })
   userId: string | null;
 
+  /** Teléfono de la cleaner, confirmado al aprobar: 'ios' | 'android'. */
+  @Column('varchar', { name: 'device_platform', length: 10, nullable: true })
+  devicePlatform: string | null;
+
+  /** Solo Android: 'pending' (falta agregarla a Google Play) | 'added' (link enviado). */
+  @Column('varchar', { name: 'android_access', length: 10, nullable: true })
+  androidAccess: string | null;
+
+  @Column('datetime', { name: 'android_added_at', nullable: true })
+  androidAddedAt: Date | null;
+
+  /** Link de Google Play que se le envió (sirve de sugerencia para la próxima). */
+  @Column('varchar', { name: 'android_download_url', length: 300, nullable: true })
+  androidDownloadUrl: string | null;
+
   @Column('bigint', { name: 'reviewer_user_id', unsigned: true, nullable: true })
   reviewerUserId: string | null;
 

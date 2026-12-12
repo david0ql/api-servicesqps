@@ -67,6 +67,7 @@ export interface ApplicationView {
   id: string;
   status: string;
   language: string;
+  devicePlatform: string | null;
   currentStep: StepKey;
   steps: Record<StepKey, StepView>;
   files: FileView[];
@@ -202,6 +203,7 @@ export class OnboardingService {
       id: app.id,
       status: app.status,
       language: app.language,
+      devicePlatform: app.devicePlatform ?? null,
       currentStep,
       steps,
       files: files.map((f) => this.fileView(f)),
@@ -236,7 +238,7 @@ export class OnboardingService {
   // ------------------------------------------------------------ applicant auth
 
   async start(
-    dto: { phone: string; email: string; firstName: string; lastName: string; language: string },
+    dto: { phone: string; email: string; firstName: string; lastName: string; language: string; devicePlatform?: 'ios' | 'android' },
     meta: RequestMeta,
   ) {
     if (meta.ip && !START_IP_LIMITER.hit(`start:${meta.ip}`)) throw new TooManyRequestsException('Too many requests. Try again later.');
@@ -251,6 +253,7 @@ export class OnboardingService {
         lastName: sanitizeText(dto.lastName, 60),
         email: String(dto.email ?? '').trim().toLowerCase(),
         language: lang(dto.language),
+        devicePlatform: dto.devicePlatform ?? null,
         ip: meta.ip,
         userAgent: meta.userAgent,
       };
@@ -292,6 +295,7 @@ export class OnboardingService {
           lastName: p.lastName ?? null,
           email: p.email ?? null,
           phone,
+          devicePlatform: p.devicePlatform ?? null,
           steps: {
             language: { complete: true, data: { language: lang(p.language) }, updatedAt: now.toISOString(), completedAt: now.toISOString() },
             account: { complete: false, data: { firstName: p.firstName ?? null, lastName: p.lastName ?? null, email: p.email ?? null, phone }, updatedAt: now.toISOString() },

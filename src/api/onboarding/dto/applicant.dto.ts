@@ -29,6 +29,11 @@ export class StartApplicationDto {
   @ApiProperty({ enum: ['en', 'es'] })
   @IsIn(['en', 'es'])
   language: 'en' | 'es';
+
+  @ApiPropertyOptional({ enum: ['ios', 'android'], description: 'Celular donde usará la app' })
+  @IsOptional()
+  @IsIn(['ios', 'android'])
+  devicePlatform?: 'ios' | 'android';
 }
 
 export class VerifyOtpDto {

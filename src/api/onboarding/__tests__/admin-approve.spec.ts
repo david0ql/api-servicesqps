@@ -7,7 +7,7 @@ import { ConflictException, ForbiddenException, ExecutionContext } from '@nestjs
 import { Reflector } from '@nestjs/core';
 import * as bcrypt from 'bcryptjs';
 
-import { OnboardingAdminService } from '../onboarding-admin.service';
+import { OnboardingAdminService, detectPlatform } from '../onboarding-admin.service';
 import { OnboardingAdminGuard, SUPER_ADMIN_ONLY_KEY } from '../auth/onboarding-admin.guard';
 import { OnboardingService } from '../onboarding.service';
 import { createFakeRepo } from './fake-repo.helper-spec';
@@ -187,5 +187,49 @@ describe('detalle admin: chequeo de edad sin exponer la fecha de nacimiento', ()
   it('sin fecha de nacimiento: null', async () => {
     const detail: any = await withDob().detail('5', adminPapel);
     expect(detail.identityChecks).toEqual({ age: null, isAdult: null });
+  });
+});
+
+describe('cleaner con Android', () => {
+  const LINK = 'https://play.google.com/apps/internaltest/123';
+
+  it('al aprobar no gasta código de Apple y queda pendiente de Google Play', async () => {
+    const { service, applications, notify, downloadCodes } = build();
+    const result: any = await service.approve('5', { platform: 'android' }, superAdmin, meta);
+    expect(downloadCodes.assign).not.toHaveBeenCalled();
+    expect(result.download).toMatchObject({ androidPending: true, iosUrl: null });
+    expect(applications.rows[0]).toMatchObject({ devicePlatform: 'android', androidAccess: 'pending' });
+    const text = notify.sendInBackground.mock.calls[0][1];
+    expect(text).toContain(result.temporaryPassword);
+    expect(text).not.toContain('apple.com');
+    expect(text).toContain('Android');
+  });
+
+  it('"usuaria agregada" manda el link una sola vez', async () => {
+    const { service, applications, notify } = build();
+    await service.approve('5', { platform: 'android' }, superAdmin, meta);
+    notify.sendInBackground.mockClear();
+    await service.androidAdded('5', LINK, superAdmin, meta);
+    expect(notify.sendInBackground).toHaveBeenCalledTimes(1);
+    expect(notify.sendInBackground.mock.calls[0][1]).toContain(LINK);
+    expect(applications.rows[0]).toMatchObject({ androidAccess: 'added', androidDownloadUrl: LINK });
+    await expect(service.androidAdded('5', LINK, superAdmin, meta)).rejects.toBeInstanceOf(ConflictException);
+    expect(notify.sendInBackground).toHaveBeenCalledTimes(1);
+  });
+
+  it('una aprobada como iPhone se puede pasar a Android sin mandar SMS', async () => {
+    const { service, applications, notify } = build();
+    await expect(service.androidPending('5', superAdmin, meta)).rejects.toBeInstanceOf(ConflictException);
+    await service.approve('5', {}, superAdmin, meta);
+    notify.sendInBackground.mockClear();
+    await service.androidPending('5', superAdmin, meta);
+    expect(applications.rows[0].androidAccess).toBe('pending');
+    expect(notify.sendInBackground).not.toHaveBeenCalled();
+  });
+
+  it('detecta el teléfono por el navegador', () => {
+    expect(detectPlatform('Mozilla/5.0 (Linux; Android 10; K)')).toBe('android');
+    expect(detectPlatform('Mozilla/5.0 (iPhone; CPU iPhone OS 18_7)')).toBe('ios');
+    expect(detectPlatform('Mozilla/5.0 (Windows NT 10.0)')).toBeNull();
   });
 });
