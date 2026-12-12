@@ -15,7 +15,7 @@ export type CommunityContactField = (typeof COMMUNITY_CONTACT_FIELDS)[number];
 export function normalizeCommunityContacts<T extends object>(dto: T): T {
   const result = { ...dto } as Record<string, unknown>;
 
-  for (const field of [...COMMUNITY_CONTACT_FIELDS, 'gateCode', 'buildingCode']) {
+  for (const field of [...COMMUNITY_CONTACT_FIELDS, 'gateCode', 'buildingCode', 'wifiName', 'wifiPassword']) {
     const value = result[field];
     if (value === undefined) continue;
 

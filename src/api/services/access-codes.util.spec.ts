@@ -52,4 +52,13 @@ describe('access codes', () => {
   it('no session = no codes', () => {
     expect(redactAccessCodes(svc(), null).community.gateCode).toBeNull();
   });
+
+  it('el Wi-Fi del complex sigue las mismas reglas', () => {
+    const wifi = (over = {}) => ({ id: '1', unitNumber: '1', statusId: '3', userId: '40', community: { id: '7', communityName: 'X', wifiName: 'Guest', wifiPassword: 'secret' }, ...over });
+    expect(redactAccessCodes(wifi(), { id: '40', roleId: '4' }).community.wifiPassword).toBe('secret');
+    expect(redactAccessCodes(wifi({ statusId: '2' }), { id: '40', roleId: '4' }).community.wifiPassword).toBeNull();
+    expect(redactAccessCodes(wifi(), { id: '41', roleId: '4' }).community).toMatchObject({ wifiName: null, wifiPassword: null });
+    expect(redactAccessCodes(wifi({ statusId: '5' }), { id: '9', roleId: '7' }).community.wifiName).toBe('Guest');
+    expect(redactAccessCodes(wifi(), null).community.wifiPassword).toBeNull();
+  });
 });

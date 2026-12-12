@@ -1,7 +1,7 @@
 import { ROLE_ADMIN_PAPEL, ROLE_CLEANER, ROLE_MANAGER, ROLE_QA, ROLE_SUPER_ADMIN, ROLE_SUPERVISOR } from '../../constants/roles';
 
 /**
- * Claves de acceso (portón del complex, edificio y apartamento).
+ * Claves de acceso (portón del complex, edificio, apartamento y Wi-Fi).
  *
  * Quién las ve:
  *  - Admin, Admin Papel, manager y supervisor: siempre (las cargan y editan).
@@ -16,7 +16,7 @@ import { ROLE_ADMIN_PAPEL, ROLE_CLEANER, ROLE_MANAGER, ROLE_QA, ROLE_SUPER_ADMIN
  */
 
 export const SERVICE_CODE_FIELDS = ['buildingCode', 'apartmentCode'] as const;
-export const COMMUNITY_CODE_FIELDS = ['gateCode', 'buildingCode'] as const;
+export const COMMUNITY_CODE_FIELDS = ['gateCode', 'buildingCode', 'wifiName', 'wifiPassword'] as const;
 
 const STAFF_ROLES = new Set([ROLE_SUPER_ADMIN, ROLE_ADMIN_PAPEL, ROLE_MANAGER, ROLE_SUPERVISOR]);
 
@@ -51,7 +51,8 @@ const isPlainObject = (value: unknown): value is Record<string, any> =>
 const looksLikeService = (obj: Record<string, any>) =>
   'apartmentCode' in obj || ('unitNumber' in obj && 'statusId' in obj);
 
-const looksLikeCommunity = (obj: Record<string, any>) => 'gateCode' in obj && ('communityName' in obj || 'buildingCode' in obj);
+const looksLikeCommunity = (obj: Record<string, any>) =>
+  'wifiPassword' in obj || ('gateCode' in obj && ('communityName' in obj || 'buildingCode' in obj));
 
 const blank = (obj: Record<string, any>, fields: readonly string[]) => {
   for (const field of fields) if (field in obj && obj[field] != null) obj[field] = null;
