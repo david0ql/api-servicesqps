@@ -87,9 +87,8 @@ export function calcularComisionesVendedores(
   vendedoresGlobales: VendedorGlobal[] = [],
   tasasPorVendedor: Record<string, TasaVendedorConfig> = {},
 ): ComisionVendedor[] {
-  // Comisión sin redondear por complex: con tasas por fecha, un periodo puede
-  // mezclar dos tasas y se suma servicio por servicio.
-  const comisionExacta = new Map<ComisionPorComplex, number>();
+  // Si la tasa cambió a mitad del periodo, el complex sale en una fila por tasa
+  // (10% y 20%), no con un promedio que no corresponde a ninguna.
   const porVendedor = new Map<string, ComisionVendedor>();
   const idsGlobales = new Set(vendedoresGlobales.map((g) => String(g.vendorUserId)));
 
@@ -105,14 +104,13 @@ export function calcularComisionesVendedores(
     }
     const vendedor = porVendedor.get(vendorId)!;
     const communityId = community?.id ?? 'sin-complex';
-    let complex = vendedor.complexes.find((c) => c.communityId === communityId);
+    let complex = vendedor.complexes.find((c) => c.communityId === communityId && c.tasa === tasa);
     if (!complex) {
       complex = { communityId, communityName: community?.communityName ?? 'Sin nombre', base: 0, tasa, comision: 0 };
       vendedor.complexes.push(complex);
     }
     complex.base += facturado;
     vendedor.base += facturado;
-    comisionExacta.set(complex, (comisionExacta.get(complex) ?? 0) + facturado * tasa);
   };
 
   // Vendedores globales (sin complex asignados): tasa sobre lo facturado de todos los complex.
@@ -154,11 +152,8 @@ export function calcularComisionesVendedores(
   for (const vendedor of porVendedor.values()) {
     vendedor.comision = 0;
     for (const complex of vendedor.complexes) {
-      const exacta = comisionExacta.get(complex) ?? complex.base * complex.tasa;
-      // Tasa efectiva del periodo (si cambió a mitad, queda el promedio ponderado).
-      if (complex.base > 0) complex.tasa = Math.round((exacta / complex.base) * 10000) / 10000;
       complex.base = redondear(complex.base);
-      complex.comision = redondear(exacta);
+      complex.comision = redondear(complex.base * complex.tasa);
       vendedor.comision += complex.comision;
     }
     vendedor.base = redondear(vendedor.base);

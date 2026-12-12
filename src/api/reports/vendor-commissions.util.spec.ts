@@ -193,13 +193,14 @@ describe('tasa del vendedor con historial (Felix Estevez: 10% -> 20% desde 2026-
     expect(v.complexes[0].tasa).toBe(0.2);
   });
 
-  it('una semana que cruza el cambio suma cada servicio con su tasa', () => {
+  it('una semana que cruza el cambio sale en dos filas, una por tasa', () => {
     const [v] = calcularComisionesVendedores([
       servicio({ fecha: '2026-12-07', precio: 100, comunidad: com }),
       servicio({ fecha: '2026-12-09', precio: 100, comunidad: com }),
     ], [], historial);
     expect(v.comision).toBe(30);
-    expect(v.complexes[0].tasa).toBe(0.15);
+    expect(v.base).toBe(200);
+    expect(v.complexes.map((c) => [c.tasa, c.base, c.comision])).toEqual([[0.2, 100, 20], [0.1, 100, 10]]);
   });
 
   it('la tasa propia del complex sigue mandando', () => {
