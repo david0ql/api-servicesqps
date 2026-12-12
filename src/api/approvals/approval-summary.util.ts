@@ -87,8 +87,8 @@ const asText = (value: unknown): string | null => {
 const dateText = (value: unknown): string | null => {
   const text = asText(value);
   if (!text) return null;
-  const match = /^(\d{4}-\d{2}-\d{2})/.exec(text);
-  return match ? match[1] : text;
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+  return match ? `${match[2]}/${match[3]}/${match[1]}` : text;
 };
 
 const money = (value: unknown): string | null => {
@@ -99,14 +99,18 @@ const money = (value: unknown): string | null => {
 };
 
 /** Campos clave a mostrar por recurso (en orden). */
+/** "Deep Clean 2x2 Bedroom": lo primero que el admin necesita saber al aprobar. */
+export const typeText = (type?: Record<string, any> | null): string | null =>
+  asText([asText(type?.cleaningType), asText(type?.description)].filter(Boolean).join(' '));
+
 export const describeRecord = (resource: string, data: Record<string, any>): string[] => {
   const community = asText(data.community?.communityName ?? data.communityName);
   const parts: (string | null)[] = (() => {
     switch (resource) {
       case 'services':
-        return [community, dateText(data.date), data.unitNumber ? `unidad ${asText(data.unitNumber)}` : null];
+        return [typeText(data.type), community, dateText(data.date), data.unitNumber ? `unidad ${asText(data.unitNumber)}` : null];
       case 'recurring-services':
-        return [community, data.unitNumber ? `unidad ${asText(data.unitNumber)}` : null, asText(data.daysOfWeek)];
+        return [typeText(data.type), community, data.unitNumber ? `unidad ${asText(data.unitNumber)}` : null, asText(data.daysOfWeek)];
       case 'communities':
         return [asText(data.communityName)];
       case 'users':

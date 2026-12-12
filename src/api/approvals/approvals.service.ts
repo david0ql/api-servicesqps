@@ -8,7 +8,7 @@ import {
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomBytes } from 'crypto';
-import { DataSource, EntityTarget, LessThan, Repository } from 'typeorm';
+import { DataSource, EntityTarget, In, LessThan, Repository } from 'typeorm';
 import { Expo } from 'expo-server-sdk';
 
 import envVars from '../../config/env';
@@ -57,6 +57,7 @@ import {
 } from './approval-messages';
 import { ApprovalsQueryDto } from './dto/approvals-query.dto';
 import { hasSensitiveKeys, redactSensitive } from './redact.util';
+import { ApprovalDetail, dataLostMessage, DetailLookups, requestDataLost, serviceRequestDetails } from './approval-details.util';
 
 export interface QueueRequestInput {
   method: string;
@@ -76,8 +77,8 @@ const MAX_RESULT_BODY = 20_000;
 
 /** Entidad a consultar para describir el recurso afectado en el resumen. */
 const RESOURCE_ENTITIES: Record<string, { entity: EntityTarget<any>; relations?: string[] }> = {
-  services: { entity: ServicesEntity, relations: ['community'] },
-  'recurring-services': { entity: RecurringServicesEntity, relations: ['community'] },
+  services: { entity: ServicesEntity, relations: ['community', 'type'] },
+  'recurring-services': { entity: RecurringServicesEntity, relations: ['community', 'type'] },
   communities: { entity: CommunitiesEntity },
   users: { entity: UsersEntity },
   companies: { entity: CompaniesEntity },
@@ -232,6 +233,8 @@ export class ApprovalsService {
     return {
       code: change.code,
       summary: change.summary,
+      details: await this.detailsFor(change),
+      dataLost: change.status === 'pending' && requestDataLost(change),
       method: change.method,
       requesterName: change.user?.name ?? null,
       createdAt: change.createdAt,
@@ -244,6 +247,45 @@ export class ApprovalsService {
       expired: Boolean(link.expiresAt && link.expiresAt.getTime() < Date.now()),
       used: Boolean(link.usedAt),
     };
+  }
+
+  /** Tipo, precio, unidad, fecha, cleaner, extras... con nombres, para saber qué se aprueba. */
+  private async detailsFor(change: PendingChangesEntity): Promise<ApprovalDetail[]> {
+    try {
+      const { resource, id, sub } = parseResourcePath(change.url);
+      if (sub || !['services', 'recurring-services'].includes(resource)) return [];
+      const body = (change.body && typeof change.body === 'object' ? change.body : null) as Record<string, any> | null;
+      // Solo mientras está pendiente "antes" es lo que hay ahora en la base.
+      const editing = Boolean(id) && change.status === 'pending';
+      const current = id
+        ? await this.dataSource.getRepository<any>(RESOURCE_ENTITIES[resource].entity).findOne({ where: { id } })
+        : null;
+      const deleting = change.method.toUpperCase() === 'DELETE';
+      const source = deleting ? current : body;
+      if (!source) return [];
+      const ids = (...values: unknown[]) => [...new Set(values.flat().filter((v) => /^\d+$/.test(String(v ?? ''))).map(String))];
+      const load = async (entity: EntityTarget<any>, wanted: string[], select: string[]) =>
+        wanted.length ? this.dataSource.getRepository<any>(entity).find({ where: { id: In(wanted) }, select }) : [];
+      const [types, users, statuses, communities, extras] = await Promise.all([
+        load(TypesEntity, ids(source.typeId, current?.typeId), ['id', 'cleaningType', 'description', 'price']),
+        load(UsersEntity, ids(source.userId, current?.userId), ['id', 'name']),
+        load(StatusesEntity, ids(source.statusId, current?.statusId), ['id', 'statusName']),
+        load(CommunitiesEntity, ids(source.communityId, current?.communityId), ['id', 'communityName']),
+        load(ExtrasEntity, ids(source.extraId, source.extraIds), ['id', 'item']),
+      ]);
+      const map = (rows: any[], field: string) => Object.fromEntries(rows.map((r) => [String(r.id), r[field]]));
+      const lookups: DetailLookups = {
+        types: Object.fromEntries(types.map((t: any) => [String(t.id), t])),
+        users: map(users, 'name'),
+        statuses: map(statuses, 'statusName'),
+        communities: map(communities, 'communityName'),
+        extras: map(extras, 'item'),
+      };
+      return serviceRequestDetails(source, lookups, editing && !deleting ? current : null);
+    } catch (error) {
+      this.logger.warn(`No se pudo detallar la solicitud ${change.code}: ${error.message}`);
+      return [];
+    }
   }
 
   async decideFromLink(token: string, decision: ApprovalDecision, comment?: string | null) {
@@ -292,7 +334,10 @@ export class ApprovalsService {
           where: { id: String(body.communityId) },
           select: ['id', 'communityName'],
         });
-        return community ? { communityName: community.communityName } : null;
+        const type = body.typeId
+          ? await this.dataSource.getRepository(TypesEntity).findOne({ where: { id: String(body.typeId) } })
+          : null;
+        return community || type ? { communityName: community?.communityName, type } : null;
       }
     } catch (error) {
       this.logger.warn(`No se pudo describir ${method} ${path}: ${error.message}`);
@@ -349,6 +394,13 @@ export class ApprovalsService {
     comment: string | null,
     channel: PendingChangeDecisionChannel,
   ): Promise<DecisionOutcome> {
+    if (decision === 'approve') {
+      const current = await this.findWithUsers(changeId);
+      // Sin datos fallaría al aplicarse y además gastaría el enlace: se avisa y sigue pendiente.
+      if (current?.status === 'pending' && requestDataLost(current)) {
+        throw new ConflictException(dataLostMessage(current.user?.name));
+      }
+    }
     const token = decision === 'approve' ? randomBytes(32).toString('hex') : null;
 
     const result = await this.pendingRepository
@@ -458,7 +510,12 @@ export class ApprovalsService {
     if (query.status) qb.andWhere('pc.status = :status', { status: query.status });
 
     const [rawItems, itemCount] = await qb.getManyAndCount();
-    const items = rawItems.map((item) => ({ ...item, body: redactSensitive(item.body) }) as PendingChangesEntity);
+    const items = await Promise.all(rawItems.map(async (item) => ({
+      ...item,
+      body: redactSensitive(item.body),
+      details: await this.detailsFor(item),
+      dataLost: item.status === 'pending' && requestDataLost(item),
+    }) as unknown as PendingChangesEntity));
     const pageMetaDto = new PageMetaDto({ totalCount: itemCount, pageOptionsDto: { page, take } as any });
     return new PageDto(items, pageMetaDto);
   }
@@ -547,7 +604,14 @@ export class ApprovalsService {
       return 'replied:ambiguous';
     }
 
-    const outcome = await this.decide(targetId, admin, parsed.decision, parsed.comment, 'sms');
+    let outcome: DecisionOutcome;
+    try {
+      outcome = await this.decide(targetId, admin, parsed.decision, parsed.comment, 'sms');
+    } catch (error) {
+      if (!(error instanceof ConflictException)) throw error;
+      await this.sendSms(admin, `QPS: ${error.message}`);
+      return 'replied:data-lost';
+    }
     if (!outcome.applied) {
       await this.sendSms(admin, msgAlreadyDecided(outcome.change.code, outcome.change.status, outcome.alreadyDecidedBy));
       return 'replied:already-decided';

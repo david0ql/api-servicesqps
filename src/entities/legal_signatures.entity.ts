@@ -1,3 +1,4 @@
+import { jsonTransformer } from "./json.transformer";
 import { Column, Entity, Index, PrimaryGeneratedColumn } from "typeorm";
 
 /**
@@ -44,7 +45,8 @@ export class LegalSignaturesEntity {
   fullName: string;
 
   /** { read, authorize, esign } (consentimiento) o { certify } (W-9). */
-  @Column("json", { name: "consents", nullable: true })
+  // longtext y no json: ver pending_changes.body (se borraba en cada arranque).
+  @Column("longtext", { name: "consents", nullable: true, transformer: jsonTransformer })
   consents: Record<string, boolean | string> | null;
 
   /** 'drawn' | 'typed' */
