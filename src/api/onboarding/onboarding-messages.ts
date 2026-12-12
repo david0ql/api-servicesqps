@@ -114,8 +114,8 @@ export const msgApprovedAndroid = (l: Lang, username: string, tempPassword: stri
 
 export const msgAndroidReady = (l: Lang, username: string, url: string) =>
   l === 'es'
-    ? `QPS: ya puedes descargar la app en tu Android: ${url}\n\nÁbrelo con tu cuenta de Google. Entra con tu usuario ${username} y la clave temporal que te enviamos.`
-    : `QPS: you can now download the app on your Android: ${url}\n\nOpen it with your Google account. Sign in with your username ${username} and the temporary password we sent you.`;
+    ? `QPS: ya puedes descargar la app en tu Android: ${url}\n\nÁbrelo con tu cuenta de Google, toca Aceptar la invitación y luego Descargar. Entra con tu usuario ${username} y la clave temporal que te enviamos.`
+    : `QPS: you can now download the app on your Android: ${url}\n\nOpen it with your Google account, tap Accept invite and then Download. Sign in with your username ${username} and the temporary password we sent you.`;
 
 /** Código de canje de un link de Apple (…/redeem?code=XXXX&ctx=apps). */
 export const redeemCodeOf = (url: string): string | null => {

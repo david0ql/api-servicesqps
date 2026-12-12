@@ -34,8 +34,8 @@ import { AdminListApplicationsDto } from './dto/admin.dto';
 /** Pasos sobre los que el revisor puede pedir correcciones. */
 const CHANGEABLE_STEPS = STEP_KEYS.filter((k) => k !== 'review' && k !== 'language');
 
-/** Ficha de la app en Google Play (solo abre para las cuentas agregadas). */
-const DEFAULT_ANDROID_URL = 'https://play.google.com/store/apps/details?id=com.nordikhat.servicesqps';
+/** Google Play > Internal testing. El otro link (/apps/testing/) lleva a Alpha, que tenía una versión de 2025. */
+const DEFAULT_ANDROID_URL = 'https://play.google.com/apps/internaltest/4701555060421131641';
 
 export const detectPlatform = (userAgent?: string | null): 'ios' | 'android' | null => {
   if (/android/i.test(userAgent ?? '')) return 'android';
@@ -173,7 +173,7 @@ export class OnboardingAdminService {
       browserPlatform: detectPlatform(app.submitUserAgent ?? app.startUserAgent),
       androidAccess: app.androidAccess ?? null,
       androidAddedAt: app.androidAddedAt ?? null,
-      androidDownloadUrl: app.androidDownloadUrl ?? (app.androidAccess === 'pending' ? await this.suggestedAndroidUrl() : null),
+      androidDownloadUrl: app.androidDownloadUrl ?? (app.androidAccess === 'pending' ? this.suggestedAndroidUrl() : null),
     };
   }
 
@@ -387,11 +387,9 @@ export class OnboardingAdminService {
     return this.detail(app.id, actor);
   }
 
-  /** Último link de Google Play usado (o el de la configuración), para no volver a escribirlo. */
-  private async suggestedAndroidUrl(): Promise<string> {
-    if (process.env.ONBOARDING_ANDROID_DOWNLOAD_URL) return process.env.ONBOARDING_ANDROID_DOWNLOAD_URL;
-    const last = await this.applications.findOne({ where: { androidAccess: 'added' }, order: { androidAddedAt: 'DESC' } });
-    return last?.androidDownloadUrl ?? DEFAULT_ANDROID_URL;
+  /** Link para unirse a Internal testing: la persona acepta y desde ahí descarga la versión actual. */
+  private suggestedAndroidUrl(): string {
+    return process.env.ONBOARDING_ANDROID_DOWNLOAD_URL || DEFAULT_ANDROID_URL;
   }
 
   auditLog(applicationId?: string) {
