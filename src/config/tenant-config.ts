@@ -44,13 +44,13 @@ const MAIN_TENANT_CONFIG: TenantConfig = {
     shareholderModel: 'main-dynamic',
     // Diego Pinto (Vendedor, user 249): 20% de lo facturado, solo de los complex
     // que tenga asignados como vendedor. Reemplaza el 20% como accionista.
-    // Felix Estevez (Vendedor, user 250): 10% (por defecto) hasta el 07/12/2026 y
-    // 20% desde el 08/12/2026 (pedido de Felix). Los reportes pasados no cambian.
+    // Felix Estevez (Vendedor, user 250): 10% (por defecto) hasta el 06/12/2026 y
+    // 20% desde la semana del 07/12/2026 (pedido de Felix). Los reportes pasados no cambian.
     vendorRates: {
       '249': 0.20,
       '250': [
         { from: '2026-09-07', rate: 0.10 },
-        { from: '2026-12-08', rate: 0.20 },
+        { from: '2026-12-07', rate: 0.20 },
       ],
     },
   },
