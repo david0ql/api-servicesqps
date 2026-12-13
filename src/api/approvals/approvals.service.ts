@@ -8,7 +8,7 @@ import {
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomBytes } from 'crypto';
-import { DataSource, EntityTarget, In, LessThan, Repository } from 'typeorm';
+import { DataSource, EntityTarget, In, IsNull, LessThan, Repository } from 'typeorm';
 import { Expo } from 'expo-server-sdk';
 
 import envVars from '../../config/env';
@@ -22,6 +22,7 @@ import { UsersEntity } from '../../entities/users.entity';
 import { ApprovalLinksEntity } from '../../entities/approval_links.entity';
 import { ServicesEntity } from '../../entities/services.entity';
 import { RecurringServicesEntity } from '../../entities/recurring_services.entity';
+import { CommunityVendorsEntity } from '../../entities/community_vendors.entity';
 import { CommunitiesEntity } from '../../entities/communities.entity';
 import { CompaniesEntity } from '../../entities/companies.entity';
 import { CostsEntity } from '../../entities/costs.entity';
@@ -253,6 +254,7 @@ export class ApprovalsService {
   private async detailsFor(change: PendingChangesEntity): Promise<ApprovalDetail[]> {
     try {
       const { resource, id, sub } = parseResourcePath(change.url);
+      if (!sub && resource === 'communities') return await this.vendorDetails(change, id);
       if (sub || !['services', 'recurring-services'].includes(resource)) return [];
       const body = (change.body && typeof change.body === 'object' ? change.body : null) as Record<string, any> | null;
       // Solo mientras está pendiente "antes" es lo que hay ahora en la base.
@@ -286,6 +288,27 @@ export class ApprovalsService {
       this.logger.warn(`No se pudo detallar la solicitud ${change.code}: ${error.message}`);
       return [];
     }
+  }
+
+  /** Vendedores y porcentajes que quedarían en el complex: es dinero, se muestra tal cual. */
+  private async vendorDetails(change: PendingChangesEntity, communityId: string | null): Promise<ApprovalDetail[]> {
+    const vendors = (change.body as any)?.vendors;
+    if (!Array.isArray(vendors)) return [];
+    const current = communityId && change.status === 'pending'
+      ? await this.dataSource.getRepository(CommunityVendorsEntity).find({ where: { communityId, toDate: IsNull() } })
+      : [];
+    const ids = [...new Set([...vendors, ...current].map((v) => String(v.vendorUserId)))];
+    const users = ids.length
+      ? await this.dataSource.getRepository(UsersEntity).find({ where: { id: In(ids) }, select: ['id', 'name'] })
+      : [];
+    const show = (list: { vendorUserId: unknown; rate: unknown }[]) =>
+      list
+        .map((v) => `${users.find((u) => String(u.id) === String(v.vendorUserId))?.name ?? `#${v.vendorUserId}`} ${Math.round(Number(v.rate) * 1000) / 10}%`)
+        .sort()
+        .join(', ') || 'Sin vendedor';
+    const [value, before] = [show(vendors), show(current)];
+    if (communityId && change.status === 'pending' && value === before) return [];
+    return [{ label: 'Vendedores', value, ...(communityId && change.status === 'pending' ? { before } : {}) }];
   }
 
   async decideFromLink(token: string, decision: ApprovalDecision, comment?: string | null) {

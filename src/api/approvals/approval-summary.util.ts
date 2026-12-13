@@ -48,6 +48,7 @@ const FIELD_LABELS: Record<string, string> = {
   supervisorUserId: 'supervisor',
   managerUserId: 'manager',
   vendorUserId: 'vendedor',
+  vendors: 'vendedores',
   price: 'precio',
   commission: 'comisión',
   item: 'nombre',

@@ -26,7 +26,8 @@ interface TenantReportsConfig {
   netProfitColumnLabel?: string;
   globalVendors?: GlobalVendorConfig[];
   /**
-   * Tasa por vendedor (userId -> tasa) cuando el complex no trae una propia. Default 10%.
+   * HISTÓRICO: el % ahora se pone en cada complex (community_vendors). Esto solo se usa
+   * para pasar los complex del modelo anterior y para pestañas viejas de la web.
    * Puede ser un historial [{ from: 'YYYY-MM-DD', rate }] para no tocar reportes pasados.
    */
   vendorRates?: Record<string, number | Array<{ from: string; rate: number }>>;

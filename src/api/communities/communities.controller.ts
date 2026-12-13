@@ -9,6 +9,8 @@ import { UpdateCommunityDto } from './dto/update-community.dto';
 import { CommunitiesService } from './communities.service';
 import { CommunitiesPageOptionsDto } from './dto/communities-page-options.dto';
 import { CommunitiesEntity } from '../../entities/communities.entity';
+import { UsersEntity } from '../../entities/users.entity';
+import { GetUser } from '../auth/decorators/get-user.decorator';
 import { SearchDto } from '../../dto/search.dto';
 import { PageDto } from '../../dto/page.dto';
 import { ApiPaginatedResponse } from '../../decorators/api-paginated-response.decorator';
@@ -23,8 +25,8 @@ export class CommunitiesController {
 
   @Post()
   @UseGuards(AuthGuard('jwt'))
-  create(@Body() createCommunityDto: CreateCommunityDto) {
-    return this.communitiesService.create(createCommunityDto);
+  create(@Body() createCommunityDto: CreateCommunityDto, @GetUser() user: UsersEntity) {
+    return this.communitiesService.create(createCommunityDto, user);
   }
 
   // Lectura: no modifica datos.
@@ -32,21 +34,23 @@ export class CommunitiesController {
   @SkipApproval()
   @ApiPaginatedResponse(CommunitiesEntity)
   @UseGuards(AuthGuard('jwt'))
-  searchByWord(@Query() pageOptionsDto: CommunitiesPageOptionsDto, @Body() searchDto: SearchDto): Promise<PageDto<CommunitiesEntity>> {
-    return this.communitiesService.searchByWord(searchDto, pageOptionsDto);
+  searchByWord(@Query() pageOptionsDto: CommunitiesPageOptionsDto, @Body() searchDto: SearchDto, @GetUser() user: UsersEntity): Promise<PageDto<CommunitiesEntity>> {
+    return this.communitiesService.searchByWord(searchDto, pageOptionsDto).then((page) => this.communitiesService.withVendors(page, user));
   }
 
   @Get()
   @ApiPaginatedResponse(CommunitiesEntity)
   @UseGuards(AuthGuard('jwt'))
-  findAll(@Query() pageOptionsDto: CommunitiesPageOptionsDto): Promise<PageDto<CommunitiesEntity>> {
-    return this.communitiesService.findAll(pageOptionsDto);
+  findAll(@Query() pageOptionsDto: CommunitiesPageOptionsDto, @GetUser() user: UsersEntity): Promise<PageDto<CommunitiesEntity>> {
+    return this.communitiesService.findAll(pageOptionsDto).then((page) => this.communitiesService.withVendors(page, user));
   }
 
   @Get(':id')
   @UseGuards(AuthGuard('jwt'))
-  findOne(@Param('id') id: string) {
-    return this.communitiesService.findOne(id);
+  async findOne(@Param('id') id: string, @GetUser() user: UsersEntity) {
+    const community = await this.communitiesService.findOne(id);
+    await this.communitiesService.withVendors({ data: [community] }, user);
+    return community;
   }
 
   @Get('/by-manager/:id')
@@ -57,8 +61,8 @@ export class CommunitiesController {
 
   @Patch(':id')
   @UseGuards(AuthGuard('jwt'))
-  update(@Param('id') id: string, @Body() updateCommunityDto: UpdateCommunityDto) {
-    return this.communitiesService.update(id, updateCommunityDto);
+  update(@Param('id') id: string, @Body() updateCommunityDto: UpdateCommunityDto, @GetUser() user: UsersEntity) {
+    return this.communitiesService.update(id, updateCommunityDto, user);
   }
 
   @Delete(':id')

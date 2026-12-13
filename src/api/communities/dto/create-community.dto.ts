@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsBoolean, IsNotEmpty, IsString, IsOptional, IsLatitude, IsLongitude, ValidateIf, IsNumber, Min, Max, MaxLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, ValidateNested, IsBoolean, IsNotEmpty, IsString, IsOptional, IsLatitude, IsLongitude, ValidateIf, IsNumber, Min, Max, MaxLength } from 'class-validator';
 import { Type } from 'class-transformer';
+import { CommunityVendorDto } from './community-vendor.dto';
 
 export class CreateCommunityDto {
     @ApiProperty({ description: 'Nombre de la comunidad', maxLength: 80 })
@@ -42,6 +43,14 @@ export class CreateCommunityDto {
     @IsOptional()
     @IsString()
     vendorUserId?: string | null;
+
+    @ApiProperty({ description: 'Vendedores del complex con su porcentaje (pueden ser varios). Solo lo cambia la oficina.', type: [CommunityVendorDto], required: false })
+    @IsOptional()
+    @IsArray()
+    @ArrayMaxSize(10)
+    @ValidateNested({ each: true })
+    @Type(() => CommunityVendorDto)
+    vendors?: CommunityVendorDto[];
 
     @ApiProperty({ description: 'Porcentaje de comision del vendedor (0.10 = 10%)', example: 0.10, required: false, nullable: true })
     @IsOptional()

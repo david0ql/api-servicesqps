@@ -9,6 +9,7 @@ import { ExtrasByServiceEntity } from '../../entities/extras_by_service.entity';
 import { ServicesEntity } from '../../entities/services.entity';
 import { PrinterModule } from '../../printer/printer.module';
 import { CommunitiesEntity } from '../../entities/communities.entity';
+import { CommunityVendorsEntity } from '../../entities/community_vendors.entity';
 import { UsersEntity } from '../../entities/users.entity';
 import { CleanerReportLinksEntity } from '../../entities/cleaner_report_links.entity';
 import { TextBeeModule } from '../../textbee/textbee.module';
@@ -26,6 +27,7 @@ import { TextBeeModule } from '../../textbee/textbee.module';
       ServicesEntity,
       ExtrasByServiceEntity,
       CommunitiesEntity,
+      CommunityVendorsEntity,
       UsersEntity,
       CleanerReportLinksEntity,
     ]),

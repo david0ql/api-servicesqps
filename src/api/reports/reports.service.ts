@@ -14,12 +14,13 @@ import { ExtrasByServiceEntity } from '../../entities/extras_by_service.entity';
 import { PrinterService } from '../../printer/printer.service';
 import { CommunitiesEntity } from '../../entities/communities.entity';
 import { UsersEntity } from '../../entities/users.entity';
+import { CommunityVendorsEntity } from '../../entities/community_vendors.entity';
 import { CleanerReportLinksEntity } from '../../entities/cleaner_report_links.entity';
 import { TextBeeService } from '../../textbee/textbee.service';
 import envVars from '../../config/env';
 import { getTenantConfig } from '../../config/tenant-config';
 import { buildShareholderShares } from './shareholder-shares.util';
-import { calcularComisionesVendedores, totalComisiones, VendedorGlobal } from './vendor-commissions.util';
+import { AsignacionVendedor, calcularComisionesVendedores, totalComisiones, VendedorGlobal } from './vendor-commissions.util';
 import { expandRecurringCosts } from './recurring-cost-occurrences.util';
 import {
   COST_CATEGORIES,
@@ -112,6 +113,8 @@ export class ReportsService {
     private readonly servicesRepository: Repository<ServicesEntity>,
     @InjectRepository(CommunitiesEntity)
     private readonly communityRepository: Repository<CommunitiesEntity>,
+    @InjectRepository(CommunityVendorsEntity)
+    private readonly communityVendorsRepository: Repository<CommunityVendorsEntity>,
     @InjectRepository(UsersEntity)
     private readonly usersRepository: Repository<UsersEntity>,
     @InjectRepository(CleanerReportLinksEntity)
@@ -168,7 +171,6 @@ export class ReportsService {
 
     queryBuilder
       .leftJoinAndSelect('services.community', 'community')
-      .leftJoinAndSelect('community.vendorUser', 'vendorUser')
       .leftJoinAndSelect('services.type', 'type')
       .leftJoinAndSelect('services.status', 'status')
       .leftJoinAndSelect('services.user', 'user')
@@ -259,7 +261,7 @@ export class ReportsService {
     // Comisiones de los vendedores asociados (brokers). Se calculan sobre lo
     // facturado a cada complex (precio de servicios + extras), y se descuentan
     // del neto a cobrar del socio como un pago mas de la semana.
-    const comisionesVendedores = calcularComisionesVendedores(services, await this.vendedoresGlobales(), tenantConfig.reports.vendorRates ?? {});
+    const comisionesVendedores = calcularComisionesVendedores(services, await this.asignacionesVendedores(), await this.vendedoresGlobales());
     const totalVendedores = totalComisiones(comisionesVendedores);
     const netoSocioDespuesVendedores = Number((netProfit - totalVendedores).toFixed(2));
 
@@ -691,28 +693,50 @@ export class ReportsService {
     return config.map((g) => ({ ...g, name: users.find((u) => String(u.id) === String(g.vendorUserId))?.name ?? 'Vendedor' }));
   }
 
+  /** Quién cobra en cada complex, cuánto y entre qué fechas (todas o las de un vendedor). */
+  private async asignacionesVendedores(vendorUserId?: string): Promise<AsignacionVendedor[]> {
+    const filas = await this.communityVendorsRepository.find(vendorUserId ? { where: { vendorUserId } } : {});
+    if (!filas.length) return [];
+    const users = await this.usersRepository.find({
+      where: { id: In([...new Set(filas.map((f) => f.vendorUserId))]) },
+      select: ['id', 'name'],
+    });
+    return filas.map((f) => ({
+      communityId: f.communityId,
+      vendorUserId: f.vendorUserId,
+      vendorName: users.find((u) => String(u.id) === String(f.vendorUserId))?.name,
+      rate: Number(f.rate),
+      from: f.fromDate,
+      to: f.toDate,
+    }));
+  }
+
   async reporteVendedor(vendorUserId: string, startDate: string, endDate: string) {
     const inicio = moment(startDate).format('YYYY-MM-DD');
     const fin = moment(endDate).format('YYYY-MM-DD');
     const global = (await this.vendedoresGlobales()).find((g) => String(g.vendorUserId) === String(vendorUserId));
 
+    const asignaciones = await this.asignacionesVendedores(vendorUserId);
+    const complexes = [...new Set(asignaciones.map((a) => a.communityId))];
+    const vacio = { vendorUserId, vendorName: '', base: 0, comision: 0, complexes: [] };
+
     const armarPeriodo = async (desde: string, hasta: string) => {
+      if (!global && !complexes.length) return vacio;
       const queryBuilder = this.servicesRepository.createQueryBuilder('services')
         .leftJoinAndSelect('services.community', 'community')
-        .leftJoinAndSelect('community.vendorUser', 'vendorUser')
         .leftJoinAndSelect('services.type', 'type')
         .leftJoinAndSelect('services.extrasByServices', 'extrasByServices')
         .leftJoinAndSelect('extrasByServices.extra', 'extra')
         .where('services.date BETWEEN :desde AND :hasta', { desde, hasta });
       // Vendedor global: todos los complex. Normal: solo los que tiene asignados.
-      if (!global) queryBuilder.andWhere('community.vendorUserId = :vendorUserId', { vendorUserId });
+      if (!global) queryBuilder.andWhere('community.id IN (:...complexes)', { complexes });
 
       this.applyReportVisibilityFilter(queryBuilder);
 
       const servicios = await queryBuilder.getMany();
-      const comisiones = calcularComisionesVendedores(servicios, global ? [global] : [], tenantConfig.reports.vendorRates ?? {});
+      const comisiones = calcularComisionesVendedores(servicios, asignaciones, global ? [global] : []);
       return comisiones.find((c) => String(c.vendorUserId) === String(vendorUserId))
-        ?? { vendorUserId, vendorName: '', base: 0, comision: 0, complexes: [] };
+        ?? vacio;
     };
 
     const periodo = await armarPeriodo(inicio, fin);
