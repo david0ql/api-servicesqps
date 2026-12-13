@@ -14,8 +14,9 @@ import { ServicesEntity } from '../../entities/services.entity';
  * la cleaner ni los gastos generales. El 05/09/2026 se habia confirmado lo
  * contrario (sobre el neto despues de cleaners); quedo descartado.
  *
- * La comision solo cuenta desde que al complex se le asigno el vendedor
- * (vendorAssignedAt): los reportes de semanas anteriores salen como siempre.
+ * Los vendedores y su porcentaje se asignan en cada complex (community_vendors),
+ * con fecha: puede haber varios a la vez y cada uno cobra SU porcentaje sobre
+ * todo lo facturado. Los reportes de semanas anteriores salen como siempre.
  */
 
 export const TASA_COMISION_POR_DEFECTO = 0.10;
@@ -51,59 +52,101 @@ export function facturadoDelServicio(service: ServicesEntity): number {
   return precioServicio + precioExtras;
 }
 
+export interface VendedorGlobal {
+  vendorUserId: string;
+  rate: number;
+  /** YYYY-MM-DD: solo cuentan servicios con fecha >= from. */
+  from: string;
+  name?: string;
+}
+
+/** Tasa de un vendedor: fija, o con historial (cada tramo rige desde `from`, YYYY-MM-DD). */
+export type TasaVendedorConfig = number | Array<{ from: string; rate: number }>;
+
 /**
- * Agrupa por vendedor las comisiones de los servicios del periodo.
- * Solo entran los complex que tienen vendedor asignado y cuya fecha de
- * asignacion es anterior o igual a la fecha del servicio.
+ * Tasa vigente para la fecha del servicio. Con historial, gana el último tramo
+ * cuyo `from` sea <= fecha; antes del primer tramo rige la tasa por defecto.
  */
-export function calcularComisionesVendedores(services: ServicesEntity[]): ComisionVendedor[] {
+export function tasaVigente(config: TasaVendedorConfig | undefined, fechaServicio: unknown): number | undefined {
+  if (config == null) return undefined;
+  if (typeof config === 'number') return config;
+  const fecha = moment.utc(fechaServicio as any).format('YYYY-MM-DD');
+  let vigente: number | undefined;
+  for (const tramo of [...config].sort((a, b) => a.from.localeCompare(b.from))) {
+    if (tramo.from <= fecha) vigente = tramo.rate;
+  }
+  return vigente;
+}
+
+/** Vendedor asignado a un complex entre dos fechas (YYYY-MM-DD, incluidas). */
+export interface AsignacionVendedor {
+  communityId: string;
+  vendorUserId: string;
+  vendorName?: string;
+  rate: number;
+  from: string;
+  to: string | null;
+}
+
+/** Agrupa por vendedor las comisiones de los servicios del periodo. */
+export function calcularComisionesVendedores(
+  services: ServicesEntity[],
+  asignaciones: AsignacionVendedor[] = [],
+  vendedoresGlobales: VendedorGlobal[] = [],
+): ComisionVendedor[] {
+  // Si la tasa cambió a mitad del periodo, el complex sale en una fila por tasa
+  // (10% y 20%), no con un promedio que no corresponde a ninguna.
   const porVendedor = new Map<string, ComisionVendedor>();
+  const idsGlobales = new Set(vendedoresGlobales.map((g) => String(g.vendorUserId)));
+
+  const acumular = (
+    vendorId: string,
+    vendorName: string,
+    community: ServicesEntity['community'],
+    tasa: number,
+    facturado: number,
+  ) => {
+    if (!porVendedor.has(vendorId)) {
+      porVendedor.set(vendorId, { vendorUserId: vendorId, vendorName, base: 0, comision: 0, complexes: [] });
+    }
+    const vendedor = porVendedor.get(vendorId)!;
+    const communityId = community?.id ?? 'sin-complex';
+    let complex = vendedor.complexes.find((c) => c.communityId === communityId && c.tasa === tasa);
+    if (!complex) {
+      complex = { communityId, communityName: community?.communityName ?? 'Sin nombre', base: 0, tasa, comision: 0 };
+      vendedor.complexes.push(complex);
+    }
+    complex.base += facturado;
+    vendedor.base += facturado;
+  };
+
+  // Vendedores globales (sin complex asignados): tasa sobre lo facturado de todos los complex.
+  for (const service of services) {
+    for (const global of vendedoresGlobales) {
+      const desde = moment.utc(global.from, 'YYYY-MM-DD', true);
+      const fechaServicio = moment.utc(service.date);
+      if (desde.isValid() && fechaServicio.isValid() && fechaServicio.isBefore(desde, 'day')) continue;
+      acumular(String(global.vendorUserId), global.name ?? 'Vendedor', service.community, numero(global.rate), facturadoDelServicio(service));
+    }
+  }
 
   for (const service of services) {
     const community = service.community;
-    const vendorId = community?.vendorUserId;
-    if (!community || !vendorId) continue;
-
-    // La comision aplica desde que se le asigno el vendedor al complex.
-    if (community.vendorAssignedAt) {
-      const desde = moment.utc(community.vendorAssignedAt, 'YYYY-MM-DD', true);
-      const fechaServicio = moment.utc(service.date);
-      if (desde.isValid() && fechaServicio.isValid() && fechaServicio.isBefore(desde, 'day')) {
-        continue;
-      }
+    if (!community) continue;
+    const fecha = moment.utc(service.date as any).format('YYYY-MM-DD');
+    for (const asignacion of asignaciones) {
+      if (String(asignacion.communityId) !== String(community.id)) continue;
+      // Un vendedor global ya cobra sobre todos los complex: no se cuenta dos veces.
+      if (idsGlobales.has(String(asignacion.vendorUserId))) continue;
+      if (fecha < asignacion.from || (asignacion.to && fecha > asignacion.to)) continue;
+      acumular(
+        String(asignacion.vendorUserId),
+        asignacion.vendorName ?? 'Vendedor',
+        community,
+        numero(asignacion.rate),
+        facturadoDelServicio(service),
+      );
     }
-
-    const tasa = community.vendorCommissionRate != null
-      ? numero(community.vendorCommissionRate)
-      : TASA_COMISION_POR_DEFECTO;
-
-    const facturado = facturadoDelServicio(service);
-
-    if (!porVendedor.has(vendorId)) {
-      porVendedor.set(vendorId, {
-        vendorUserId: vendorId,
-        vendorName: community.vendorUser?.name ?? 'Vendedor',
-        base: 0,
-        comision: 0,
-        complexes: [],
-      });
-    }
-
-    const vendedor = porVendedor.get(vendorId)!;
-    let complex = vendedor.complexes.find((c) => c.communityId === community.id);
-    if (!complex) {
-      complex = {
-        communityId: community.id,
-        communityName: community.communityName ?? 'Sin nombre',
-        base: 0,
-        tasa,
-        comision: 0,
-      };
-      vendedor.complexes.push(complex);
-    }
-
-    complex.base += facturado;
-    vendedor.base += facturado;
   }
 
   // El redondeo se hace UNA sola vez, sobre el total de cada complex, para que

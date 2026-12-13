@@ -8,12 +8,25 @@ export interface PayoutReserveSplitConfig {
   reserveRatio: number;
 }
 
+export interface GlobalVendorConfig {
+  vendorUserId: string;
+  rate: number;
+  from: string;
+}
+
 interface TenantReportsConfig {
   logoPath: string;
   shareholderModel: 'main-dynamic' | 'fixed';
   fixedShareholders?: FixedShareholderConfig[];
   payoutReserveSplit?: PayoutReserveSplitConfig;
   netProfitColumnLabel?: string;
+  globalVendors?: GlobalVendorConfig[];
+  /**
+   * HISTÓRICO: el % ahora se pone en cada complex (community_vendors). Esto solo se usa
+   * para pasar los complex del modelo anterior y para pestañas viejas de la web.
+   * Puede ser un historial [{ from: 'YYYY-MM-DD', rate }] para no tocar reportes pasados.
+   */
+  vendorRates?: Record<string, number | Array<{ from: string; rate: number }>>;
 }
 
 export interface TenantConfig {
