@@ -1,6 +1,7 @@
 import { sanitizeStaffCreate, sanitizeStaffUpdate } from './staff-edit-guard.util';
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { shouldClearUserComment } from './user-comment.util';
+import { assertNearCommunity } from './start-distance.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Not, IsNull, In, Brackets } from 'typeorm';
 import moment from 'moment-timezone';
@@ -390,7 +391,7 @@ export class ServicesService {
   async trackServiceStart(id: string, payload: TrackServiceLocationDto, currentUser: UsersEntity) {
     const service = await this.servicesRepository.findOne({
       where: { id },
-      select: ['id', 'userId', 'statusId', 'date', 'startedAt', 'finishedAt', 'refreshCount'],
+      select: ['id', 'userId', 'statusId', 'date', 'startedAt', 'finishedAt', 'refreshCount', 'communityId'],
     });
 
     if (!service) {
@@ -406,6 +407,20 @@ export class ServicesService {
 
     if (service.statusId !== ServiceStatusId.Approved) {
       throw new BadRequestException('Only approved services can be started.');
+    }
+
+    // Debe estar en el complex: a más de 0.5 millas no puede iniciar.
+    const community = service.communityId
+      ? await this.communitiesRepository.findOne({
+          where: { id: service.communityId },
+          select: ['id', 'communityName', 'latitude', 'longitude'],
+        })
+      : null;
+    try {
+      assertNearCommunity(payload, community);
+    } catch (error) {
+      this.logger.log(`Servicio ${id}: usuario ${currentUser.id} intentó iniciar lejos del complex (${error?.getResponse?.()?.distanceMiles} mi).`);
+      throw error;
     }
 
     await this.servicesRepository.update(id, {
