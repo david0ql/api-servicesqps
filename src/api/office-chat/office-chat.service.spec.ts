@@ -15,6 +15,8 @@ const build = (over: { unreadBefore?: number; read?: boolean } = {}) => {
     { ...LUZ, isActive: true, phoneNumber: '+13', token: '' },
     { id: '42', name: 'Inactiva', roleId: '4', isActive: false },
     { id: '60', name: 'Sup', roleId: '6', isActive: true },
+    { id: '61', name: 'Man', roleId: '3', isActive: true },
+    { id: '70', name: 'Qa', roleId: '7', isActive: true },
   ];
   const messages = {
     create: (d: any) => d,
@@ -24,7 +26,7 @@ const build = (over: { unreadBefore?: number; read?: boolean } = {}) => {
     count: async () => over.unreadBefore ?? 0,
   };
   const users = {
-    findOne: async ({ where }: any) => people.find((p) => p.id === where.id && p.roleId === where.roleId && p.isActive === where.isActive) ?? null,
+    findOne: async ({ where }: any) => people.find((p) => p.id === where.id && where.roleId.value.includes(p.roleId) && p.isActive === where.isActive) ?? null,
     find: async ({ where }: any) => people.filter((p) => (typeof where.roleId === 'string' ? p.roleId === where.roleId : p.roleId === '1')),
   };
   const push = { sendNotification: jest.fn(async (_: any) => ({})) };
@@ -43,16 +45,35 @@ describe('chat libre cleaner - oficina', () => {
     await expect(service.resolve('41', ANA)).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it('la oficina entra a la de cualquier cleaner activa; los demás roles a ninguna', async () => {
+  it('la oficina entra a la de cualquier cleaner activa; QA y vendedores a ninguna', async () => {
     const { service } = build();
     expect((await service.resolve('41', FELIX)).fromOffice).toBe(true);
     expect((await service.resolve('41', { ...FELIX, roleId: '9' })).fromOffice).toBe(true);
-    for (const id of ['42', '60', 'me', 'x']) await expect(service.resolve(id, FELIX)).rejects.toBeInstanceOf(NotFoundException);
-    for (const roleId of ['3', '6', '7', '8']) {
+    for (const id of ['42', '70', 'me', 'x']) await expect(service.resolve(id, FELIX)).rejects.toBeInstanceOf(NotFoundException);
+    for (const roleId of ['7', '8']) {
       await expect(service.resolve('me', { id: '60', name: 'S', roleId })).rejects.toBeInstanceOf(ForbiddenException);
       await expect(service.contacts({ id: '60', name: 'S', roleId })).rejects.toBeInstanceOf(ForbiddenException);
     }
     await expect(service.contacts(ANA)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('managers y supervisores hablan solo con la oficina', async () => {
+    const { service } = build();
+    const sup = { id: '60', name: 'Sup', roleId: '6' };
+    expect((await service.resolve('me', sup)).cleaner.id).toBe('60');
+    expect((await service.resolve('61', FELIX)).fromOffice).toBe(true);
+    for (const id of ['61', '40', '1']) await expect(service.resolve(id, sup)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.contacts(sup)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('a managers y supervisores el SMS les llega en inglés, y a la oficina con su cargo', async () => {
+    const sup = { id: '60', name: 'Sup', roleId: '6', phoneNumber: '+14', token: '' } as any;
+    const { service, push } = build();
+    await service.notify({ id: '7', message: 'Ok' } as any, sup, FELIX, true);
+    await service.notify({ id: '7', message: 'Ok' } as any, sup, sup, false);
+    const sms = push.sendNotification.mock.calls.map(([n]) => n.tokensNotification.users[0].smsBody);
+    expect(sms[0]).toContain('pending message from the office');
+    expect(sms[1]).toContain('Sup (Supervisor) te escribió: Ok');
   });
 
   it('guarda el mensaje y lo manda en vivo a la cleaner y a la oficina', async () => {

@@ -6,7 +6,7 @@ import { Expo } from 'expo-server-sdk';
 import { NewsEntity } from '../../entities/news.entity';
 import { NewsRepliesEntity } from '../../entities/news_replies.entity';
 import { UsersEntity } from '../../entities/users.entity';
-import { ROLE_CLEANER } from '../../constants/roles';
+import { hasOfficeChat } from '../../constants/roles';
 import { PushNotificationsService } from '../../push-notification/push-notification.service';
 import { OfficeChatService } from '../office-chat/office-chat.service';
 import { isNewsVisibleFor, speaksSpanish } from './news.service';
@@ -156,32 +156,32 @@ export class NewsRepliesService {
     }
   }
 
-  /** Las cleaners tienen chat con la oficina en la app: la conversación sigue allí. */
+  /** Quienes tienen chat con la oficina en la app: la conversación sigue allí. */
   private async copyToChat(user: Pick<UsersEntity, 'roleId'>) {
-    if (String(user.roleId) !== ROLE_CLEANER) return;
+    if (!hasOfficeChat(user.roleId)) return;
     await this.officeChat.syncNewsReplies().catch((error) =>
       this.logger.error(`No se copió la respuesta al chat: ${error.message}`));
   }
 
   private chatData(user: Pick<UsersEntity, 'id' | 'name' | 'roleId'>) {
-    return String(user.roleId) === ROLE_CLEANER
+    return hasOfficeChat(user.roleId)
       ? { context: 'office-chat', cleanerId: String(user.id), cleanerName: user.name }
       : { context: 'news-reply' };
   }
 
   private async notifyOffice(news: NewsEntity, user: UsersEntity, text: string) {
     const admins = await this.users.find({ where: { roleId: '1', isActive: true }, select: ['id', 'name', 'token', 'phoneNumber'] }).catch(() => []);
-    const cleaner = String(user.roleId) === ROLE_CLEANER;
-    const url = cleaner ? null : newsRepliesAdminUrl(news.id);
-    const how = cleaner ? '\nRespóndele en la app, en "Contactos".' : url ? `\nResponder: ${url}` : '';
+    const inChat = hasOfficeChat(user.roleId);
+    const url = inChat ? null : newsRepliesAdminUrl(news.id);
+    const how = inChat ? '\nRespóndele en la app, en "Contactos".' : url ? `\nResponder: ${url}` : '';
     await this.send(admins, 'Last News', `QPS: ${user.name} respondió a "${short(news.title, 60)}": ${short(text, 300)}${how}`, this.chatData(user));
   }
 
   private async notifyUser(news: NewsEntity, user: UsersEntity, text: string) {
     const es = speaksSpanish(user.roleId);
-    const cleaner = String(user.roleId) === ROLE_CLEANER;
-    const url = cleaner ? null : newsReplyUrl(news.id, user.id);
-    const how = cleaner ? '\nResponde en la app, en "Mensajes".' : url ? `\n${es ? 'Responde aquí' : 'Reply here'}: ${url}` : '';
+    const inChat = hasOfficeChat(user.roleId);
+    const url = inChat ? null : newsReplyUrl(news.id, user.id);
+    const how = inChat ? (es ? '\nResponde en la app, en "Mensajes".' : '\nReply in the app, in "Messages".') : url ? `\n${es ? 'Responde aquí' : 'Reply here'}: ${url}` : '';
     const head = es ? `QPS: la oficina te respondió sobre "${short(news.title, 60)}"` : `QPS: the office replied about "${short(news.title, 60)}"`;
     await this.send([user], 'QPS', `${head}: ${short(text, 300)}${how}`, this.chatData(user));
   }
