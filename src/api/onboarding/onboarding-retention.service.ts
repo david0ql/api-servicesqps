@@ -114,8 +114,9 @@ export class OnboardingRetentionService {
     const [row] = await this.users.query(
       `SELECT EXISTS(SELECT 1 FROM services WHERE user_id = ? OR qa_user_id = ?)
         OR EXISTS(SELECT 1 FROM recurring_services WHERE user_id = ?)
-        OR EXISTS(SELECT 1 FROM service_chat_messages WHERE user_id = ?) AS used`,
-      [userId, userId, userId, userId],
+        OR EXISTS(SELECT 1 FROM service_chat_messages WHERE user_id = ?)
+        OR EXISTS(SELECT 1 FROM office_chat_messages WHERE sender_id = ?) AS used`,
+      [userId, userId, userId, userId, userId],
     );
     return Number(row?.used) === 1;
   }

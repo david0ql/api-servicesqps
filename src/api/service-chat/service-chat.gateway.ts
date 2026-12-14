@@ -154,6 +154,12 @@ export class ServiceChatGateway {
     }
   }
 
+  /** Evento a todos los dispositivos conectados de esos usuarios. */
+  emitToUsers(userIds: string[], event: string, payload: unknown) {
+    if (!this.server || !userIds.length) return;
+    this.server.to([...new Set(userIds)].map((id) => this.userRoomName(id))).emit(event, payload);
+  }
+
   broadcastMessage(serviceId: string, message: any) {
     if (!this.server) {
       return;

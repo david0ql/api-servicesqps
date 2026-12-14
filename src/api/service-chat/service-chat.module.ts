@@ -23,5 +23,7 @@ import { NotificationsModule } from '../../push-notification/push-notification.m
   ],
   controllers: [ServiceChatController],
   providers: [ServiceChatService, ServiceChatGateway, ServiceChatCleanupService],
+  // El chat libre con la oficina usa el mismo socket.
+  exports: [ServiceChatGateway],
 })
 export class ServiceChatModule {}

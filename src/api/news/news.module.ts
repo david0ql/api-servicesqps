@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { OfficeChatModule } from '../office-chat/office-chat.module';
 import { AuthModule } from '../auth/auth.module';
 import { NewsController } from './news.controller';
 import { NewsService } from './news.service';
@@ -15,6 +16,7 @@ import { NotificationsModule } from '../../push-notification/push-notification.m
 @Module({
   imports: [
     AuthModule,
+    OfficeChatModule,
     NotificationsModule,
     TypeOrmModule.forFeature([NewsEntity, NewsReadsEntity, NewsRepliesEntity, UsersEntity]),
   ],

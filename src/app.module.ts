@@ -19,6 +19,7 @@ import { ReportsModule } from './api/reports/reports.module';
 import { PrinterModule } from './printer/printer.module';
 import { PermissionsModule } from './api/permissions/permissions.module';
 import { ReviewsModule } from './api/reviews/reviews.module';
+import { OfficeChatModule } from './api/office-chat/office-chat.module';
 import { ServiceChatModule } from './api/service-chat/service-chat.module';
 import { CommunityBlackoutsModule } from './api/community-blackouts/community-blackouts.module';
 import { NewsModule } from './api/news/news.module';
@@ -66,6 +67,7 @@ import envVars from './config/env';
     PermissionsModule,
     ReviewsModule,
     ServiceChatModule,
+    OfficeChatModule,
     CommunityBlackoutsModule,
     NewsModule,
     ApprovalsModule,

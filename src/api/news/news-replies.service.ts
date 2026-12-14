@@ -6,7 +6,9 @@ import { Expo } from 'expo-server-sdk';
 import { NewsEntity } from '../../entities/news.entity';
 import { NewsRepliesEntity } from '../../entities/news_replies.entity';
 import { UsersEntity } from '../../entities/users.entity';
+import { ROLE_CLEANER } from '../../constants/roles';
 import { PushNotificationsService } from '../../push-notification/push-notification.service';
+import { OfficeChatService } from '../office-chat/office-chat.service';
 import { isNewsVisibleFor, speaksSpanish } from './news.service';
 import { newsRepliesAdminUrl, newsReplyUrl, parseNewsReplyToken } from './news-reply-link.util';
 
@@ -26,6 +28,7 @@ export class NewsRepliesService {
     @InjectRepository(UsersEntity)
     private readonly users: Repository<UsersEntity>,
     private readonly push: PushNotificationsService,
+    private readonly officeChat: OfficeChatService,
   ) { }
 
   // ------------------------------------------------------- link personal
@@ -70,6 +73,7 @@ export class NewsRepliesService {
     });
     if (recent >= MAX_PER_HOUR) throw new HttpException('Too many messages. Try again later.', HttpStatus.TOO_MANY_REQUESTS);
     await this.replies.save(this.replies.create({ newsId: news.id, userId: user.id, senderId: user.id, message: text, readByOfficeAt: null }));
+    await this.copyToChat(user);
     void this.notifyOffice(news, user, text);
     return this.thread(news.id, user.id);
   }
@@ -108,7 +112,10 @@ export class NewsRepliesService {
       threads.set(key, thread);
     }
     const unreadIds = rows.filter((r) => !r.readByOfficeAt && String(r.senderId) === String(r.userId)).map((r) => r.id);
-    if (unreadIds.length) await this.replies.update({ id: In(unreadIds) }, { readByOfficeAt: new Date() });
+    if (unreadIds.length) {
+      await this.replies.update({ id: In(unreadIds) }, { readByOfficeAt: new Date() });
+      await this.officeChat.readFromNews().catch(() => undefined);
+    }
     return [...threads.values()].sort((a, b) => b.lastId - a.lastId);
   }
 
@@ -121,6 +128,7 @@ export class NewsRepliesService {
     if (!news || !user || !started) throw new NotFoundException('Conversation not found');
     const text = this.clean(message);
     await this.replies.save(this.replies.create({ newsId, userId, senderId: actor.id, message: text, readByOfficeAt: new Date() }));
+    await this.copyToChat(user);
     if (user.isActive) void this.notifyUser(news, user, text);
     return this.threads(newsId);
   }
@@ -148,17 +156,34 @@ export class NewsRepliesService {
     }
   }
 
+  /** Las cleaners tienen chat con la oficina en la app: la conversación sigue allí. */
+  private async copyToChat(user: Pick<UsersEntity, 'roleId'>) {
+    if (String(user.roleId) !== ROLE_CLEANER) return;
+    await this.officeChat.syncNewsReplies().catch((error) =>
+      this.logger.error(`No se copió la respuesta al chat: ${error.message}`));
+  }
+
+  private chatData(user: Pick<UsersEntity, 'id' | 'name' | 'roleId'>) {
+    return String(user.roleId) === ROLE_CLEANER
+      ? { context: 'office-chat', cleanerId: String(user.id), cleanerName: user.name }
+      : { context: 'news-reply' };
+  }
+
   private async notifyOffice(news: NewsEntity, user: UsersEntity, text: string) {
     const admins = await this.users.find({ where: { roleId: '1', isActive: true }, select: ['id', 'name', 'token', 'phoneNumber'] }).catch(() => []);
-    const url = newsRepliesAdminUrl(news.id);
-    await this.send(admins, 'Last News', `QPS: ${user.name} respondió a "${short(news.title, 60)}": ${short(text, 300)}${url ? `\nResponder: ${url}` : ''}`, { context: 'news-reply' });
+    const cleaner = String(user.roleId) === ROLE_CLEANER;
+    const url = cleaner ? null : newsRepliesAdminUrl(news.id);
+    const how = cleaner ? '\nRespóndele en la app, en "Contactos".' : url ? `\nResponder: ${url}` : '';
+    await this.send(admins, 'Last News', `QPS: ${user.name} respondió a "${short(news.title, 60)}": ${short(text, 300)}${how}`, this.chatData(user));
   }
 
   private async notifyUser(news: NewsEntity, user: UsersEntity, text: string) {
     const es = speaksSpanish(user.roleId);
-    const url = newsReplyUrl(news.id, user.id);
+    const cleaner = String(user.roleId) === ROLE_CLEANER;
+    const url = cleaner ? null : newsReplyUrl(news.id, user.id);
+    const how = cleaner ? '\nResponde en la app, en "Mensajes".' : url ? `\n${es ? 'Responde aquí' : 'Reply here'}: ${url}` : '';
     const head = es ? `QPS: la oficina te respondió sobre "${short(news.title, 60)}"` : `QPS: the office replied about "${short(news.title, 60)}"`;
-    await this.send([user], 'QPS', `${head}: ${short(text, 300)}${url ? `\n${es ? 'Responde aquí' : 'Reply here'}: ${url}` : ''}`, { context: 'news-reply' });
+    await this.send([user], 'QPS', `${head}: ${short(text, 300)}${how}`, this.chatData(user));
   }
 }
 

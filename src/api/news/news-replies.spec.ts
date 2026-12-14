@@ -1,4 +1,5 @@
 jest.mock('../../push-notification/push-notification.service', () => ({ PushNotificationsService: class { } }));
+jest.mock('../office-chat/office-chat.service', () => ({ OfficeChatService: class { } }));
 jest.mock('../../dto/page-meta.dto', () => ({ PageMetaDto: class { } }));
 
 import { BadRequestException, NotFoundException } from '@nestjs/common';
@@ -33,6 +34,7 @@ const build = () => {
       find: async ({ where }: any) => users.filter((u) => (where.roleId ? u.roleId === where.roleId && u.isActive : ids(where.id).includes(u.id))),
     } as any,
     { sendNotification: jest.fn(async () => ({ done: true })) } as any,
+    { syncNewsReplies: jest.fn(async () => undefined), readFromNews: jest.fn(async () => undefined) } as any,
   );
   return { service, rows, push: (service as any).push.sendNotification as jest.Mock };
 };
