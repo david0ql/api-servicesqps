@@ -7,7 +7,7 @@ import { OfficeChatMessagesEntity } from '../../entities/office_chat_messages.en
 import { UsersEntity } from '../../entities/users.entity';
 import { PushNotificationsService } from '../../push-notification/push-notification.service';
 import { ServiceChatGateway } from '../service-chat/service-chat.gateway';
-import { isAdminLike, ROLE_ADMIN_PAPEL, ROLE_CLEANER, ROLE_SUPER_ADMIN } from '../../constants/roles';
+import { hasOfficeChat, isAdminLike, OFFICE_CHAT_ROLE_IDS, ROLE_ADMIN_PAPEL, ROLE_CLEANER, ROLE_MANAGER, ROLE_SUPER_ADMIN, ROLE_SUPERVISOR } from '../../constants/roles';
 import { MAX_OFFICE_MESSAGE } from './dto/send-office-message.dto';
 
 const PAGE = 50;
@@ -29,7 +29,13 @@ const short = (text: string, max: number) => {
   return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
 };
 
-/** Chat libre entre cada cleaner y la oficina (admins), dentro de la app. */
+/** Cómo se nombra el cargo en el aviso a la oficina (la cleaner va sin cargo). */
+const ROLE_NAMES: Record<string, string> = { [ROLE_MANAGER]: 'Manager', [ROLE_SUPERVISOR]: 'Supervisor' };
+
+/**
+ * Chat libre entre la oficina (admins) y cada cleaner, manager o supervisor,
+ * dentro de la app. Empezó solo con cleaners: `cleanerId` es esa persona.
+ */
 @Injectable()
 export class OfficeChatService implements OnModuleInit {
   private readonly logger = new Logger(OfficeChatService.name);
@@ -51,34 +57,34 @@ export class OfficeChatService implements OnModuleInit {
 
   // ----------------------------------------------------------- permisos
 
-  /** La cleaner solo entra a su conversación ("me" o su id); la oficina, a la de cualquier cleaner. */
+  /** Cada persona solo entra a su conversación ("me" o su id); la oficina, a la de cualquiera. */
   async resolve(param: string, user: ChatUser): Promise<{ cleaner: UsersEntity; fromOffice: boolean }> {
     const fromOffice = isAdminLike(user?.roleId);
     if (!fromOffice) {
       const own = param === 'me' || String(param) === String(user?.id);
-      if (String(user?.roleId) !== ROLE_CLEANER || !own) {
-        throw new ForbiddenException('Este chat es solo entre la cleaner y la oficina.');
+      if (!hasOfficeChat(user?.roleId) || !own) {
+        throw new ForbiddenException('Este chat es solo con la oficina.');
       }
     }
     const id = fromOffice ? String(param) : String(user.id);
     const cleaner = /^\d{1,18}$/.test(id)
       ? await this.users.findOne({
-        where: { id, roleId: ROLE_CLEANER, isActive: true },
+        where: { id, roleId: In([...OFFICE_CHAT_ROLE_IDS]), isActive: true },
         select: ['id', 'name', 'roleId', 'token', 'phoneNumber', 'isActive'],
       })
       : null;
-    if (!cleaner) throw new NotFoundException('Cleaner no encontrada.');
+    if (!cleaner) throw new NotFoundException('Contacto no encontrado.');
     return { cleaner, fromOffice };
   }
 
   // ------------------------------------------------------------ lectura
 
-  /** Todas las cleaners activas: primero las conversaciones más recientes, luego por nombre. */
+  /** Cleaners, managers y supervisores activos: primero las conversaciones más recientes, luego por nombre. */
   async contacts(user: ChatUser) {
     if (!isAdminLike(user?.roleId)) throw new ForbiddenException('Solo la oficina ve los contactos.');
     const cleaners = await this.users.find({
-      where: { roleId: ROLE_CLEANER, isActive: true },
-      select: ['id', 'name', 'onboardingStatus'],
+      where: { roleId: In([...OFFICE_CHAT_ROLE_IDS]), isActive: true },
+      select: ['id', 'name', 'roleId', 'onboardingStatus'],
     });
     const stats = await this.messages.createQueryBuilder('m')
       .select('m.cleanerId', 'cleanerId')
@@ -94,6 +100,7 @@ export class OfficeChatService implements OnModuleInit {
         return {
           id: String(c.id),
           name: c.name,
+          roleId: String(c.roleId),
           // Mientras no termine la capacitación no puede abrir la app completa.
           ready: !c.onboardingStatus || c.onboardingStatus === 'active',
           unread: Number(stat?.unread ?? 0),
@@ -112,7 +119,7 @@ export class OfficeChatService implements OnModuleInit {
   }
 
   async unread(user: ChatUser): Promise<{ unread: number }> {
-    if (String(user?.roleId) === ROLE_CLEANER) {
+    if (hasOfficeChat(user?.roleId)) {
       return { unread: await this.messages.count({ where: { cleanerId: user.id, senderId: Not(user.id), readAt: IsNull() } }) };
     }
     if (!isAdminLike(user?.roleId)) return { unread: 0 };
@@ -248,11 +255,13 @@ export class OfficeChatService implements OnModuleInit {
       : await this.users.find({ where: { roleId: ROLE_SUPER_ADMIN, isActive: true }, select: ['id', 'name', 'token', 'phoneNumber'] });
     const preview = message.message ? short(message.message, 140) : (message.attachmentType === 'video' ? '🎥 Video' : '📷 Foto');
     const smsBody = fromOffice
-      ? 'QPS: tienes un mensaje pendiente de la oficina. Ábrelo y responde en la app, en "Mensajes".'
-      : `QPS: ${sender.name} te escribió: ${preview}\nRespóndele en la app, en "Contactos".`;
+      ? (String(cleaner.roleId) === ROLE_CLEANER
+        ? 'QPS: tienes un mensaje pendiente de la oficina. Ábrelo y responde en la app, en "Mensajes".'
+        : 'QPS: you have a pending message from the office. Open the app and reply in "Messages".')
+      : `QPS: ${sender.name}${ROLE_NAMES[String(cleaner.roleId)] ? ` (${ROLE_NAMES[String(cleaner.roleId)]})` : ''} te escribió: ${preview}\nRespóndele en la app, en "Contactos".`;
 
     await this.push.sendNotification({
-      title: fromOffice ? 'Oficina QPS' : sender.name,
+      title: !fromOffice ? sender.name : String(cleaner.roleId) === ROLE_CLEANER ? 'Oficina QPS' : 'QPS Office',
       body: preview,
       data: { context: 'office-chat', cleanerId: String(cleaner.id), cleanerName: cleaner.name },
       skipSms: pending > 0,
@@ -266,7 +275,7 @@ export class OfficeChatService implements OnModuleInit {
   // ------------------------------------------------- respuestas a noticias
 
   /**
-   * Copia al chat las respuestas a Last News de las cleaners que falten. Lo ya
+   * Copia al chat las respuestas a Last News que falten. Lo ya
    * leído por la oficina se copia leído. Al arrancar (`historic`) lo que escribió
    * la oficina se da por leído: la cleaner ya lo recibió por SMS.
    */
@@ -277,12 +286,12 @@ export class OfficeChatService implements OnModuleInit {
               CASE WHEN r.sender_id = r.user_id THEN r.read_by_office_at WHEN ? THEN r.created_at ELSE NULL END,
               r.id, r.created_at
        FROM news_replies r
-       JOIN users u ON u.id = r.user_id AND u.role_id = ?
+       JOIN users u ON u.id = r.user_id AND u.role_id IN (?)
        LEFT JOIN news n ON n.id = r.news_id
        LEFT JOIN office_chat_messages m ON m.news_reply_id = r.id
        WHERE m.id IS NULL
        ORDER BY r.id`,
-      [historic ? 1 : 0, ROLE_CLEANER],
+      [historic ? 1 : 0, OFFICE_CHAT_ROLE_IDS],
     );
   }
 }
