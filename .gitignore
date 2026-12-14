@@ -4,6 +4,7 @@
 /build
 /uploads
 /secure-storage
+/private-uploads
 
 # Logs
 logs
@@ -59,3 +60,4 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
 # Archivos cifrados del onboarding (no se sirven ni se versionan)
 /secure-storage
+/private-uploads
