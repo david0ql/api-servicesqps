@@ -212,6 +212,9 @@ export class TypesService {
         .where('type_id = :id', { id })
         .andWhere('date >= :from', { from: effectiveFrom })
         .execute();
+      type.ratesEffectiveFrom = effectiveFrom;
+      type.previousPrice = current.price;
+      type.previousCommission = current.commission;
       await manager.save(TypesEntity, type);
     });
 

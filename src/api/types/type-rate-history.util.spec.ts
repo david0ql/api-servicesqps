@@ -1,4 +1,4 @@
-import { applyTypeRateSnapshot, rateChanged, todayYmd } from './type-rate-history.util';
+import { applyTypeRateSnapshot, rateChanged, snapshotForDate, todayYmd } from './type-rate-history.util';
 
 describe('type rate history', () => {
   it('uses the frozen values instead of the current type values', () => {
@@ -33,5 +33,30 @@ describe('type rate history', () => {
 
   it('today is computed in Florida time', () => {
     expect(todayYmd(new Date('2026-12-07T03:00:00Z'))).toBe('2026-12-06');
+  });
+});
+
+describe('snapshotForDate (servicio que cambia de fecha)', () => {
+  const type = { ratesEffectiveFrom: '2026-12-06', previousPrice: 165, previousCommission: '90.00' };
+  const frozen = { typePriceSnapshot: 165, typeCommissionSnapshot: '90.00' };
+  const none = { typePriceSnapshot: null, typeCommissionSnapshot: null };
+
+  it('movido de antes a después del aumento: toma el valor nuevo', () => {
+    expect(snapshotForDate(type, '2026-12-10', frozen)).toEqual(none);
+    expect(snapshotForDate(type, '2026-12-06', frozen)).toEqual(none);
+  });
+
+  it('movido de después a antes del aumento: toma el valor anterior', () => {
+    expect(snapshotForDate(type, '2026-12-01', none)).toEqual({ typePriceSnapshot: 165, typeCommissionSnapshot: '90.00' });
+  });
+
+  it('si ya tenía valor congelado y sigue antes del cambio, lo conserva', () => {
+    const older = { typePriceSnapshot: 150, typeCommissionSnapshot: '80.00' };
+    expect(snapshotForDate(type, '2026-11-01', older)).toBe(older);
+  });
+
+  it('sin historial de cambios no toca nada', () => {
+    expect(snapshotForDate({ ratesEffectiveFrom: null }, '2026-12-10', frozen)).toBe(frozen);
+    expect(snapshotForDate(null, '2026-12-10', frozen)).toBe(frozen);
   });
 });

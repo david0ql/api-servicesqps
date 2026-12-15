@@ -32,6 +32,20 @@ export class TypesEntity {
   })
   commission: number;
 
+  /**
+   * Último cambio de precio/comisión: desde qué fecha rige y qué valores tenía
+   * antes. Sirve para que, si un servicio cambia de fecha, tome el valor que
+   * corresponde a su nueva fecha (ver type-rate-history.util).
+   */
+  @Column("date", { name: "rates_effective_from", nullable: true })
+  ratesEffectiveFrom: string | null;
+
+  @Column("double", { name: "previous_price", precision: 8, scale: 2, nullable: true })
+  previousPrice: number | null;
+
+  @Column("decimal", { name: "previous_commission", precision: 8, scale: 2, nullable: true })
+  previousCommission: number | string | null;
+
   @Column("boolean", { name: "show_in_mobile", default: true })
   showInMobile: boolean;
 
