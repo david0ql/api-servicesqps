@@ -28,6 +28,8 @@ import { CommunityBlackoutsService } from '../community-blackouts/community-blac
 import { isAdminLike } from '../../constants/roles';
 import { canSkipBlackouts } from './blackout-bypass.util';
 import { CleanerZonesService } from '../users/cleaner-zones.service';
+import { TypesEntity } from '../../entities/types.entity';
+import { snapshotForDate } from '../types/type-rate-history.util';
 
 export interface ServicesDashboard extends ServicesEntity {
   totalCleaner: number;
@@ -635,6 +637,8 @@ export class ServicesService {
         'date',
         'typeId',
         'userComment',
+        'typePriceSnapshot',
+        'typeCommissionSnapshot',
       ],
     });
 
@@ -737,6 +741,17 @@ export class ServicesService {
     if (updateServiceDto.typeId !== undefined && String(updateServiceDto.typeId ?? '') !== String(existingService.typeId ?? '')) {
       service.typePriceSnapshot = null;
       service.typeCommissionSnapshot = null;
+    } else if (updateServiceDto.date && String(updateServiceDto.date).slice(0, 10) !== String(existingService.date ?? '').slice(0, 10)) {
+      // Cambió la fecha: el valor congelado debe ser el de la nueva fecha. Un
+      // servicio que pasaba de antes a después de un aumento se quedaba con la
+      // comisión vieja.
+      const type = existingService.typeId
+        ? await this.servicesRepository.manager.getRepository(TypesEntity).findOne({ where: { id: existingService.typeId } })
+        : null;
+      Object.assign(service, snapshotForDate(type, updateServiceDto.date, {
+        typePriceSnapshot: existingService.typePriceSnapshot,
+        typeCommissionSnapshot: existingService.typeCommissionSnapshot,
+      }));
     }
   
     if (updateServiceDto.extraId) {

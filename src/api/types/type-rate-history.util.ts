@@ -46,3 +46,25 @@ export const applyTypeRateSnapshot = (service: {
   if (hasCommission) copy.commission = service.typeCommissionSnapshot;
   service.type = copy;
 };
+
+type RateSnapshot = { typePriceSnapshot: number | string | null; typeCommissionSnapshot: number | string | null };
+
+/**
+ * Valores congelados que debe tener un servicio para la fecha `date`, según el
+ * último cambio de valores de su tipo. Se usa cuando un servicio cambia de
+ * fecha: si pasa a la vigencia del valor nuevo se descongela; si pasa a antes
+ * y no tenía valores congelados, toma los valores anteriores del tipo.
+ */
+export const snapshotForDate = (
+  type: { ratesEffectiveFrom?: string | null; previousPrice?: number | string | null; previousCommission?: number | string | null } | null | undefined,
+  date: string | null | undefined,
+  current: RateSnapshot,
+): RateSnapshot => {
+  const from = type?.ratesEffectiveFrom ? String(type.ratesEffectiveFrom).slice(0, 10) : null;
+  const ymd = date ? String(date).slice(0, 10) : null;
+  if (!from || !ymd) return current;
+  if (ymd >= from) return { typePriceSnapshot: null, typeCommissionSnapshot: null };
+  const frozen = current.typePriceSnapshot != null || current.typeCommissionSnapshot != null;
+  if (frozen || type.previousPrice == null || type.previousCommission == null) return current;
+  return { typePriceSnapshot: toNumber(type.previousPrice), typeCommissionSnapshot: type.previousCommission };
+};
