@@ -45,16 +45,24 @@ describe('chat libre cleaner - oficina', () => {
     await expect(service.resolve('41', ANA)).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it('la oficina entra a la de cualquier cleaner activa; QA y vendedores a ninguna', async () => {
+  it('la oficina entra a la de cualquier cleaner activa; vendedores a ninguna', async () => {
     const { service } = build();
     expect((await service.resolve('41', FELIX)).fromOffice).toBe(true);
     expect((await service.resolve('41', { ...FELIX, roleId: '9' })).fromOffice).toBe(true);
-    for (const id of ['42', '70', 'me', 'x']) await expect(service.resolve(id, FELIX)).rejects.toBeInstanceOf(NotFoundException);
-    for (const roleId of ['7', '8']) {
+    expect((await service.resolve('70', FELIX)).cleaner.roleId).toBe('7');
+    for (const id of ['42', 'me', 'x']) await expect(service.resolve(id, FELIX)).rejects.toBeInstanceOf(NotFoundException);
+    for (const roleId of ['8']) {
       await expect(service.resolve('me', { id: '60', name: 'S', roleId })).rejects.toBeInstanceOf(ForbiddenException);
       await expect(service.contacts({ id: '60', name: 'S', roleId })).rejects.toBeInstanceOf(ForbiddenException);
     }
     await expect(service.contacts(ANA)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('la QA habla solo con la oficina y no ve contactos', async () => {
+    const { service } = build();
+    const qa = { id: '60', name: 'Betsy', roleId: '7' };
+    for (const id of ['61', '40', '1']) await expect(service.resolve(id, qa)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.contacts(qa)).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it('managers y supervisores hablan solo con la oficina', async () => {

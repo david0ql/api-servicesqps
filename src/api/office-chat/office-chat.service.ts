@@ -7,7 +7,7 @@ import { OfficeChatMessagesEntity } from '../../entities/office_chat_messages.en
 import { UsersEntity } from '../../entities/users.entity';
 import { PushNotificationsService } from '../../push-notification/push-notification.service';
 import { ServiceChatGateway } from '../service-chat/service-chat.gateway';
-import { hasOfficeChat, isAdminLike, OFFICE_CHAT_ROLE_IDS, ROLE_ADMIN_PAPEL, ROLE_CLEANER, ROLE_MANAGER, ROLE_SUPER_ADMIN, ROLE_SUPERVISOR } from '../../constants/roles';
+import { hasOfficeChat, isAdminLike, OFFICE_CHAT_ROLE_IDS, ROLE_ADMIN_PAPEL, ROLE_CLEANER, ROLE_MANAGER, ROLE_QA, ROLE_SUPER_ADMIN, ROLE_SUPERVISOR } from '../../constants/roles';
 import { MAX_OFFICE_MESSAGE } from './dto/send-office-message.dto';
 
 const PAGE = 50;
@@ -30,7 +30,7 @@ const short = (text: string, max: number) => {
 };
 
 /** Cómo se nombra el cargo en el aviso a la oficina (la cleaner va sin cargo). */
-const ROLE_NAMES: Record<string, string> = { [ROLE_MANAGER]: 'Manager', [ROLE_SUPERVISOR]: 'Supervisor' };
+const ROLE_NAMES: Record<string, string> = { [ROLE_MANAGER]: 'Manager', [ROLE_SUPERVISOR]: 'Supervisor', [ROLE_QA]: 'QA' };
 
 /**
  * Chat libre entre la oficina (admins) y cada cleaner, manager o supervisor,

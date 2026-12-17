@@ -16,7 +16,7 @@ export const ROLE_ADMIN_PAPEL = '9';
 export const ROLE_ADMIN_PAPEL_NAME = 'Admin Papel';
 
 /** Tienen chat libre con la oficina (Contactos / Mensajes en la app). */
-export const OFFICE_CHAT_ROLE_IDS: readonly string[] = [ROLE_CLEANER, ROLE_MANAGER, ROLE_SUPERVISOR];
+export const OFFICE_CHAT_ROLE_IDS: readonly string[] = [ROLE_CLEANER, ROLE_MANAGER, ROLE_SUPERVISOR, ROLE_QA];
 export const hasOfficeChat = (roleId: unknown): boolean => OFFICE_CHAT_ROLE_IDS.includes(normalize(roleId));
 
 export const ADMIN_LIKE_ROLE_IDS: readonly string[] = [ROLE_SUPER_ADMIN, ROLE_ADMIN_PAPEL];
