@@ -30,6 +30,7 @@ import { canSkipBlackouts } from './blackout-bypass.util';
 import { CleanerZonesService } from '../users/cleaner-zones.service';
 import { TypesEntity } from '../../entities/types.entity';
 import { snapshotForDate } from '../types/type-rate-history.util';
+import { normalizeUnit, ServiceDuplicateException } from './service-duplicate.util';
 
 export interface ServicesDashboard extends ServicesEntity {
   totalCleaner: number;
@@ -547,6 +548,30 @@ export class ServicesService {
     };
   }
 
+  /** 409 si ya hay un servicio con la misma comunidad, unidad, fecha y tipo. */
+  private async assertNotDuplicate(dto: { communityId?: string | null; unitNumber?: string | null; date?: string | null; typeId?: string | null }) {
+    const unit = normalizeUnit(dto.unitNumber);
+    if (!dto.communityId || !dto.typeId || !dto.date || !unit) return;
+    const existing = await this.servicesRepository
+      .createQueryBuilder('s')
+      .leftJoin('s.type', 't')
+      .select(['s.id', 's.unitNumber', 's.date', 't.description'])
+      .where('s.communityId = :communityId', { communityId: dto.communityId })
+      .andWhere('s.typeId = :typeId', { typeId: dto.typeId })
+      .andWhere('s.date = :date', { date: String(dto.date).slice(0, 10) })
+      .andWhere('LOWER(TRIM(s.unitNumber)) = :unit', { unit })
+      .orderBy('s.id', 'ASC')
+      .getOne();
+    if (existing) {
+      throw new ServiceDuplicateException({
+        id: String(existing.id),
+        unitNumber: existing.unitNumber,
+        date: String(existing.date).slice(0, 10),
+        typeName: (existing as any).type?.description ?? null,
+      });
+    }
+  }
+
   async create(
     createServiceDto: CreateServiceDto,
     currentUser?: UsersEntity,
@@ -580,6 +605,13 @@ export class ServicesService {
     // a los demás el controller les manda la creación a aprobación del admin.
     if (!canSkipBlackouts(currentUser, options.approvedReplay)) {
       await this.blackouts.assertServiceAllowed({ ...createServiceDto, schedule: createServiceDtoCopy.schedule });
+    }
+
+    // Mismo apartamento, mismo día y mismo tipo: no se crea otro igual. Felix
+    // (super admin) sí puede; a los demás el controller se lo manda a aprobar.
+    // Los recurrentes (sin usuario) no pasan por aquí.
+    if (currentUser && !canSkipBlackouts(currentUser, options.approvedReplay)) {
+      await this.assertNotDuplicate(createServiceDtoCopy);
     }
 
     const isAssigned = Boolean(

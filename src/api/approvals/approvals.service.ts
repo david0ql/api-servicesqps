@@ -65,6 +65,8 @@ export interface QueueRequestInput {
   url: string;
   body: unknown;
   user: UsersEntity;
+  /** Por qué necesita aprobación (va al inicio del resumen y del SMS). */
+  reason?: string;
 }
 
 export interface DecisionOutcome {
@@ -127,7 +129,8 @@ export class ApprovalsService {
     const query = Object.fromEntries(new URLSearchParams(queryString ?? ''));
     const body = (input.body && typeof input.body === 'object' ? input.body : null) as Record<string, any> | null;
     const target = await this.loadSummaryTarget(input.method, path, body);
-    const summary = buildApprovalSummary({ method: input.method, path, query, body, target });
+    const base = buildApprovalSummary({ method: input.method, path, query, body, target });
+    const summary = (input.reason ? `${input.reason}: ${base}` : base).slice(0, 500);
 
     const pendingCodes = await this.pendingRepository.find({ where: { status: 'pending' }, select: ['code'] });
     const prefix = envVars.APPROVAL_CODE_PREFIX ?? '';

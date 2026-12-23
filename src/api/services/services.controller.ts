@@ -19,6 +19,7 @@ import { ApprovalsService } from '../approvals/approvals.service';
 import { ServiceBlockedByBlackoutException } from '../community-blackouts/community-blackouts.service';
 import { isAdminPapel, ROLE_SUPER_ADMIN } from '../../constants/roles';
 import { serviceDeleteDecision } from './service-delete-policy.util';
+import { ServiceDuplicateException } from './service-duplicate.util';
 
 @ApiBearerAuth()
 @ApiTags('services')
@@ -215,9 +216,11 @@ export class ServicesController {
     try {
       return await this.servicesService.create(createServiceDto, user, null, { approvedReplay: req.approvedReplay === true });
     } catch (error) {
-      // Día feriado / fuera de servicio: en vez de solo rechazar, la creación
-      // queda como solicitud que un super admin aprueba por SMS o en la web.
-      if (!(error instanceof ServiceBlockedByBlackoutException) || req.approvedReplay || isAdminPapel(user?.roleId)) {
+      // Día feriado / fuera de servicio, o el mismo servicio ya existe: en vez
+      // de solo rechazar, la creación queda como solicitud que un super admin
+      // aprueba por SMS o en la web.
+      const duplicate = error instanceof ServiceDuplicateException;
+      if (!(error instanceof ServiceBlockedByBlackoutException || duplicate) || req.approvedReplay || isAdminPapel(user?.roleId)) {
         throw error;
       }
       const change = await this.approvalsService.queueRequest({
@@ -225,6 +228,7 @@ export class ServicesController {
         url: req.originalUrl ?? req.url,
         body: req.body,
         user,
+        reason: duplicate ? `DUPLICADO (ya existe #${(error as ServiceDuplicateException).existing.id})` : undefined,
       });
       throw new HttpException(
         {
